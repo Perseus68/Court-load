@@ -63,6 +63,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 .note{font-size:13px;color:var(--sub)}
 .muted{color:var(--sub)}
 .hide{display:none!important}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}
 .sec{display:grid;gap:22px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 pre,.scroll{overflow-x:auto}
@@ -98,9 +99,9 @@ pre,.scroll{overflow-x:auto}
   <div class="vid">
     <div class="sec" style="gap:12px">
       <div class="drop" id="drop">
-        <b>Drop a video here</b>
+        <b>Pick a recorded video</b>
         <span class="muted">or</span>
-        <label class="btn" style="color:var(--ink)">Record or choose video<input id="file" type="file" accept="video/*" capture="environment" class="hide"></label>
+        <label class="btn" style="color:var(--ink);position:relative">Choose a video<input id="file" type="file" accept="video/*" class="vh"></label>
         <span class="note">Tip: phone on a tripod, whole body in frame, camera at hip height.</span>
       </div>
       <div class="stage hide" id="stage"><video id="vid" playsinline muted></video><canvas id="ov"></canvas></div>
