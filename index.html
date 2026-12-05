@@ -393,12 +393,13 @@ const poseCache={};let visionMod=null,visionFs=null;
 const FULL_MODEL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
 async function getPose(kind='lite'){
   if(kind in poseCache)return poseCache[kind];
+  const model=kind.startsWith('full')?'full':'lite',crop=kind.endsWith('crop');
   try{
-    $('#vstatus').textContent=kind==='full'?'Loading the detailed tracking model (about 9 MB, first time only)…':'Loading body-tracking model (about 15 MB, first time only)…';
+    $('#vstatus').textContent=model==='full'?'Loading the detailed tracking model (about 9 MB, first time only)…':'Loading body-tracking model (about 15 MB, first time only)…';
     if(!visionMod){visionMod=await import(new URL('mp/vision_bundle.mjs',location.href).href);visionFs=await visionMod.FilesetResolver.forVisionTasks(new URL('mp/wasm',location.href).href)}
-    let base;if(kind==='full')base={modelAssetPath:FULL_MODEL,delegate:'CPU'};else{const b64=await (await fetch(new URL('mp/pose.b64.txt',location.href).href)).text();base={modelAssetBuffer:Uint8Array.from(atob(b64.trim()),c=>c.charCodeAt(0)),delegate:'CPU'}}
-    poseCache[kind]=await visionMod.PoseLandmarker.createFromOptions(visionFs,{baseOptions:base,runningMode:'VIDEO',numPoses:6,minPoseDetectionConfidence:.4,minTrackingConfidence:.4});
-  }catch(e){console.warn(e);if(kind==='full'){$('#vstatus').textContent='Detailed model could not load, using the standard one.';poseCache.full=await getPose('lite')}else poseCache[kind]=null}
+    let base;if(model==='full')base={modelAssetPath:FULL_MODEL,delegate:'CPU'};else{const b64=await (await fetch(new URL('mp/pose.b64.txt',location.href).href)).text();base={modelAssetBuffer:Uint8Array.from(atob(b64.trim()),c=>c.charCodeAt(0)),delegate:'CPU'}}
+    poseCache[kind]=await visionMod.PoseLandmarker.createFromOptions(visionFs,{baseOptions:base,runningMode:'VIDEO',numPoses:crop?1:6,minPoseDetectionConfidence:crop?.3:.4,minTrackingConfidence:.4});
+  }catch(e){console.warn(e);if(model==='full'){$('#vstatus').textContent='Detailed model could not load, using the standard one.';poseCache[kind]=await getPose(crop?'lite-crop':'lite')}else poseCache[kind]=null}
   return poseCache[kind];
 }
 const seek=t=>new Promise(r=>{const f=()=>{clearTimeout(to);vid.removeEventListener('seeked',f);r()};const to=setTimeout(f,3000);vid.addEventListener('seeked',f);vid.currentTime=t});
@@ -409,12 +410,12 @@ function drawSkel(lm,col,wd){const {w,hh,ox,oy}=box();const P=i=>[ox+lm[i].x*w,o
 function drawPoses(all,sel){octx.clearRect(0,0,ov.width,ov.height);if(!all)return;all.forEach((lm,i)=>{if(i!==sel)drawSkel(lm,'rgba(255,255,255,.55)',2*devicePixelRatio)});if(sel!=null&&all[sel])drawSkel(all[sel],'#ff7a1a',3*devicePixelRatio)}
 function drawPose(lm){drawPoses(lm?[lm]:null,0)}
 /* ---------- follow one player: position + jersey colour ---------- */
-const trk={target:null,lostFor:0,poses:[],sel:null,cc:null};
+const CW=192,CH=108;const trk={target:null,lostFor:0,poses:[],sel:null,cc:null};
 function hipC(p){return{x:(p[23].x+p[24].x)/2,y:(p[23].y+p[24].y)/2}}
 function bodyH(p){return Math.abs((p[27].y+p[28].y)/2-(p[11].y+p[12].y)/2)||.2}
-function frameColours(){if(!trk.cc){const c=document.createElement('canvas');c.width=96;c.height=54;trk.cc=c.getContext('2d',{willReadFrequently:true})}trk.cc.drawImage(vid,0,0,96,54);return trk.cc.getImageData(0,0,96,54).data}
+function frameColours(){if(!trk.cc){const c=document.createElement('canvas');c.width=CW;c.height=CH;trk.cc=c.getContext('2d',{willReadFrequently:true})}trk.cc.drawImage(vid,0,0,CW,CH);return trk.cc.getImageData(0,0,CW,CH).data}
 function torsoCol(p,px){const xs=[p[11].x,p[12].x,p[23].x,p[24].x],ys=[p[11].y,p[12].y,p[23].y,p[24].y];const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);let r=0,g=0,b=0,n=0;
-  for(let i=1;i<4;i++)for(let j=1;j<4;j++){const x=Math.round((x0+(x1-x0)*i/4)*95),y=Math.round((y0+(y1-y0)*j/4)*53);if(x<0||y<0||x>95||y>53)continue;const k=(y*96+x)*4;r+=px[k];g+=px[k+1];b+=px[k+2];n++}
+  for(let i=1;i<4;i++)for(let j=1;j<4;j++){const x=Math.round((x0+(x1-x0)*i/4)*(CW-1)),y=Math.round((y0+(y1-y0)*j/4)*(CH-1));if(x<0||y<0||x>CW-1||y>CH-1)continue;const k=(y*CW+x)*4;r+=px[k];g+=px[k+1];b+=px[k+2];n++}
   return n?[r/n,g/n,b/n]:null}
 function setTarget(p,px){const c=hipC(p);trk.target={x:c.x,y:c.y,h:bodyH(p),col:torsoCol(p,px)};trk.lostFor=0}
 function follow(all,px){
@@ -424,8 +425,42 @@ function follow(all,px){
   all.forEach((p,i)=>{const c=hipC(p),d=Math.hypot(c.x-T.x,c.y-T.y)/T.h;const col=torsoCol(p,px);const cd=T.col&&col?Math.hypot(col[0]-T.col[0],col[1]-T.col[1],col[2]-T.col[2])/441:0;const cost=d+2*cd;if(d<.9&&cd<.3&&cost<bc){bc=cost;best=i}});
   if(best<0){trk.lostFor++;return null}
   const p=all[best],c=hipC(p),col=torsoCol(p,px);T.x=c.x;T.y=c.y;T.h=T.h*.8+bodyH(p)*.2;if(col&&T.col)T.col=T.col.map((v,k)=>v*.9+col[k]*.1);trk.lostFor=0;trk.sel=best;return p}
+/* ---------- two-stage tracking: find people (boxes), follow one box, pose on that player only ---------- */
+const EFFDET=k=>`https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_${k}/float16/latest/efficientdet_${k}.tflite`;
+const detectors={};
+// lite2 (more accurate) for recorded clips, lite0 (faster) for live tabs; try the GPU first, fall back to CPU
+async function getDetector(k='lite2'){if(k in detectors)return detectors[k];try{await getPose('lite');if(!visionMod)throw new Error('vision not loaded');$('#vstatus').textContent=`Loading the player finder (about ${k==='lite2'?12:7} MB, first time only)…`;
+  const mk=delegate=>visionMod.ObjectDetector.createFromOptions(visionFs,{baseOptions:{modelAssetPath:EFFDET(k),delegate},runningMode:'VIDEO',categoryAllowlist:['person'],scoreThreshold:.2,maxResults:24});
+  detectors[k]=await mk('GPU').catch(()=>mk('CPU'))}catch(e){console.warn(e);detectors[k]=null}return detectors[k]}
+const bt={target:null,boxes:[],sel:null,lostFor:0,vx:0,vy:0};
+function iou(a,b){const x0=Math.max(a.x,b.x),y0=Math.max(a.y,b.y),x1=Math.min(a.x+a.w,b.x+b.w),y1=Math.min(a.y+a.h,b.y+b.h);const i=Math.max(0,x1-x0)*Math.max(0,y1-y0);return i/(a.w*a.h+b.w*b.h-i||1)}
+function boxCol(b,px){let r=0,g=0,bl=0,n=0;for(let i=0;i<4;i++)for(let j=0;j<4;j++){const x=Math.round((b.x+b.w*(.32+.36*i/3))*(CW-1)),y=Math.round((b.y+b.h*(.2+.3*j/3))*(CH-1));if(x<0||y<0||x>CW-1||y>CH-1)continue;const k=(y*CW+x)*4;r+=px[k];g+=px[k+1];bl+=px[k+2];n++}return n?[r/n,g/n,bl/n]:null}
+const colDiff=(a,b)=>a&&b?Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])/441:0;
+function setBoxTarget(b,px){bt.target={x:b.x,y:b.y,w:b.w,h:b.h,col:boxCol(b,px)};bt.vx=bt.vy=0;bt.lostFor=0}
+function followBox(boxes,px){
+  bt.boxes=boxes;bt.sel=null;
+  if(!bt.target){if(!boxes.length){bt.lostFor++;return null}let bi=0;boxes.forEach((b,i)=>{if(b.w*b.h>boxes[bi].w*boxes[bi].h)bi=i});setBoxTarget(boxes[bi],px);bt.sel=bi;return boxes[bi]}
+  const T=bt.target,pred={x:T.x+bt.vx,y:T.y+bt.vy,w:T.w,h:T.h},pcx=pred.x+pred.w/2,pcy=pred.y+pred.h/2;let best=-1,bc=1e9;
+  boxes.forEach((b,i)=>{const io=iou(pred,b),cd=Math.hypot(b.x+b.w/2-pcx,b.y+b.h/2-pcy)/T.h,sz=Math.abs(Math.log((b.h||1e-3)/T.h)),col=colDiff(T.col,boxCol(b,px));
+    if((io>.1||cd<.8)&&sz<.6&&col<.25){const cost=(1-io)+.6*cd+2*col+.5*sz;if(cost<bc){bc=cost;best=i}}});
+  if(best<0){bt.lostFor++;if(bt.lostFor<8){T.x+=bt.vx;T.y+=bt.vy}return null}
+  const b=boxes[best],c=boxCol(b,px);bt.vx=bt.vx*.5+(b.x-T.x)*.5;bt.vy=bt.vy*.5+(b.y-T.y)*.5;T.x=b.x;T.y=b.y;T.w=T.w*.6+b.w*.4;T.h=T.h*.6+b.h*.4;if(c&&T.col)T.col=T.col.map((v,k)=>v*.9+c[k]*.1);bt.lostFor=0;bt.sel=best;return b}
+const cropC=document.createElement('canvas');cropC.width=cropC.height=320;const cropX=cropC.getContext('2d');
+function poseInBox(cp,b,ts){if(!cp)return null;const W=vid.videoWidth,H=vid.videoHeight,side=Math.max(b.w*W,b.h*H)*1.3,sx=(b.x+b.w/2)*W-side/2,sy=(b.y+b.h/2)*H-side/2;
+  cropX.fillStyle='#000';cropX.fillRect(0,0,320,320);cropX.drawImage(vid,sx,sy,side,side,0,0,320,320);
+  const p=cp.detectForVideo(cropC,ts).landmarks?.[0];return p?p.map(q=>({x:(sx+q.x*side)/W,y:(sy+q.y*side)/H})):null}
+function detectBoxes(det,ts){const W=vid.videoWidth||1,H=vid.videoHeight||1;return(det.detectForVideo(vid,ts).detections||[]).map(d=>{const q=d.boundingBox;return{x:q.originX/W,y:q.originY/H,w:q.width/W,h:q.height/H}}).filter(b=>b.w>0&&b.h>0)}
+function drawScene(boxes,sel,p){octx.clearRect(0,0,ov.width,ov.height);const {w,hh,ox,oy}=box();
+  (boxes||[]).forEach((b,i)=>{octx.strokeStyle=i===sel?'#ff7a1a':'rgba(255,255,255,.7)';octx.lineWidth=(i===sel?3:1.5)*devicePixelRatio;octx.strokeRect(ox+b.x*w,oy+b.y*hh,b.w*w,b.h*hh)});
+  if(p)drawSkel(p,'#ff7a1a',3*devicePixelRatio)}
+function sampleBoxRow(t,ts,ctx){const px=frameColours(),boxes=detectBoxes(ctx.det,ts),b=followBox(boxes,px),p=b?poseInBox(ctx.cp,b,ts):null;
+  trk.target=bt.target;trk.lostFor=bt.lostFor;drawScene(boxes,bt.sel,p);if(ctx.frames)ctx.frames.push({t,boxes,sel:bt.sel,p});
+  if(p){const hipY=(p[23].y+p[24].y)/2,ank=(p[27].y+p[28].y)/2,sh=(p[11].y+p[12].y)/2;return{t,hipY,ank,body:Math.abs(ank-sh)||.4,dx:p[27].x-p[28].x}}return{t,miss:1}}
+function resetTracking(){trk.target=null;trk.poses=[];bt.target=null;bt.boxes=[];bt.sel=null;bt.lostFor=0}
 let tapWait=null;
-$('#stage').addEventListener('click',e=>{if(!trk.poses.length)return;const r=ov.getBoundingClientRect(),{w,hh,ox,oy}=box();const x=((e.clientX-r.left)*devicePixelRatio-ox)/w,y=((e.clientY-r.top)*devicePixelRatio-oy)/hh;
+$('#stage').addEventListener('click',e=>{if(!trk.poses.length&&!bt.boxes.length)return;const r=ov.getBoundingClientRect(),{w,hh,ox,oy}=box();const x=((e.clientX-r.left)*devicePixelRatio-ox)/w,y=((e.clientY-r.top)*devicePixelRatio-oy)/hh;
+  if(bt.boxes.length){let bi=-1,bs=1e9;bt.boxes.forEach((b,i)=>{const inside=x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h;const sc=inside?b.w*b.h:10+Math.hypot(b.x+b.w/2-x,b.y+b.h/2-y);if(sc<bs){bs=sc;bi=i}});if(bi<0)return;setBoxTarget(bt.boxes[bi],frameColours());bt.sel=bi;trk.target=bt.target;trk.lostFor=0;drawScene(bt.boxes,bi,null);$('#vstatus').textContent='Tracking the highlighted player. Tap another player any time to switch.';if(tapWait)tapWait();return}
+
   let bi=-1,bd=1e9;trk.poses.forEach((p,i)=>{const xs=p.slice(11,29).map(q=>q.x),ys=p.slice(0,29).map(q=>q.y);const inside=x>=Math.min(...xs)-.03&&x<=Math.max(...xs)+.03&&y>=Math.min(...ys)-.03&&y<=Math.max(...ys)+.03;const c=hipC(p),d=Math.hypot(c.x-x,c.y-y)-(inside?1:0);if(d<bd){bd=d;bi=i}});
   if(bi<0)return;setTarget(trk.poses[bi],frameColours());trk.sel=bi;drawPoses(trk.poses,bi);$('#vstatus').textContent='Tracking the highlighted player. Tap another player any time to switch.';if(tapWait)tapWait()});
 function waitTap(msg,btnTxt){$('#vstatus').textContent=msg;const b=$('#pickGo');b.textContent=btnTxt;b.classList.remove('hide');return new Promise(r=>{tapWait=()=>{tapWait=null;b.classList.add('hide');r()};b.onclick=()=>tapWait&&tapWait()})}
@@ -442,28 +477,30 @@ async function analyze(file){
   const dur=Math.min(vid.duration||0,120),fps=lm?(detail?30:15):10,N=Math.floor(dur*fps);
   const rows=[];let prev=null;const sm=document.createElement('canvas');sm.width=64;sm.height=36;const sx=sm.getContext('2d',{willReadFrequently:true});
   if(!lm)$('#vstatus').textContent='Body tracking unavailable here, measuring motion instead…';
-  const ctx={prev:null,sx,frames:[]};trk.target=null;trk.poses=[];
-  if(lm){await seek(0);const r0=lm.detectForVideo(vid,0);trk.poses=r0.landmarks||[];drawPoses(trk.poses,null);
-    if(trk.poses.length>1)await waitTap('Tap the player you want to track, then analysis starts. Or press Start to follow the most visible player.','Start');
+  const ctx={prev:null,sx,frames:[]};resetTracking();
+  if(lm){ctx.det=await getDetector();ctx.cp=ctx.det?await getPose(detail?'full-crop':'lite-crop'):null;if(!ctx.cp)ctx.det=null;
+    await seek(0);if(ctx.det){bt.boxes=detectBoxes(ctx.det,0);drawScene(bt.boxes,null,null)}else{const r0=lm.detectForVideo(vid,0);trk.poses=r0.landmarks||[];drawPoses(trk.poses,null)}
+    if(trk.poses.length>1||bt.boxes.length>1)await waitTap('Tap the player you want to track, then analysis starts. Or press Start to follow the most visible player.','Start');
     else $('#vstatus').textContent='Tracking body…';}
   let autoOk=false;
   for(let i=0;i<N;i++){
     const t=i/fps;await seek(t);
     rows.push(sampleRow(lm,t,Math.round(t*1000)+1,ctx));
     if(lm&&!autoOk&&trk.target&&trk.lostFor===Math.round(fps)){const mm=Math.floor(t/60),ss=String(Math.floor(t%60)).padStart(2,'0');
-      await waitTap(`Lost the player at ${mm}:${ss}. Tap them in the video to keep following, or press Keep going.`,'Keep going');if(trk.lostFor){autoOk=true;trk.target=null}$('#vstatus').textContent='Tracking body…'}
+      await waitTap(`Lost the player at ${mm}:${ss}. Tap them in the video to keep following, or press Keep going.`,'Keep going');if(trk.lostFor){autoOk=true;trk.target=null;bt.target=null}$('#vstatus').textContent='Tracking body…'}
     if(i%5===0){$('#prog i').style.width=(i/N*100)+'%';if(detail&&lm)$('#vstatus').textContent=`Detailed analysis: frame ${i} of ${N}…`}
   }
   $('#prog i').style.width='100%';
   clip=lm?jumpsFromPose(rows,fps):motionOnly(rows,fps);
   keyframes=[];for(const t of (clip.peaks||[]).slice(0,2).concat((clip.peaks||[]).slice(-2))){await seek(t);keyframes.push(await grab())}
   if(!keyframes.length){for(const f of [.2,.5,.8]){await seek(dur*f);keyframes.push(await grab())}}
-  drawPose(null);trk.poses=[];vid.currentTime=0;vid.controls=false;
+  drawPose(null);trk.poses=[];bt.boxes=[];vid.currentTime=0;vid.controls=false;
   if(lm)setupReview(ctx.frames,fps);
   $('#vstatus').textContent=lm?`Tracked ${rows.filter(r=>!r.miss).length} of ${rows.length} frames.${rows.filter(r=>!r.miss).length<rows.length*.3?' Couldn\'t find a person in most frames. Film one player side-on with their whole body in view.':''}`:'Measured motion intensity. Jump heights need body tracking, which this viewer blocked.';
   showClip();
 }
 function sampleRow(lm,t,ts,ctx){
+  if(lm&&ctx.det)return sampleBoxRow(t,ts,ctx);
   if(lm){const r=lm.detectForVideo(vid,ts);const all=r.landmarks||[];const p=follow(all,frameColours());drawPoses(all,trk.sel);if(ctx.frames)ctx.frames.push({t,all:all.map(q=>q.map(k=>({x:k.x,y:k.y}))),sel:trk.sel});
     if(p){const hipY=(p[23].y+p[24].y)/2,ank=(p[27].y+p[28].y)/2,sh=(p[11].y+p[12].y)/2;return{t,hipY,ank,body:Math.abs(ank-sh)||.4,dx:p[27].x-p[28].x}}return{t,miss:1}}
   ctx.sx.drawImage(vid,0,0,64,36);const d=ctx.sx.getImageData(0,0,64,36).data;let e=0,cy=0;if(ctx.prev){for(let k=0;k<d.length;k+=4){const v=Math.abs(d[k]-ctx.prev[k]);if(v>25){e++;cy+=(k/4/64|0)}}}ctx.prev=d.slice();return{t,energy:e,cy:e?cy/e/36:null};
@@ -481,7 +518,7 @@ async function analyzeTab(){
   ov.width=ov.clientWidth*devicePixelRatio;ov.height=ov.clientHeight*devicePixelRatio;
   const lm=await getPose();
   const ctx={prev:null,sx:(()=>{const c=document.createElement('canvas');c.width=64;c.height=36;return c.getContext('2d',{willReadFrequently:true})})()};
-  trk.target=null;trk.poses=[];rv.frames=[];
+  resetTracking();rv.frames=[];if(lm){ctx.det=await getDetector('lite0');ctx.cp=ctx.det?await getPose('lite-crop'):null;if(!ctx.cp)ctx.det=null}
   const rate=+$('#tabSpeed').value||1;
   const rows=[],MAX=120,t0=performance.now();let lastTs=0,lastGrab=-99,hiddenWarned=false;keyframes=[];
   $('#vstatus').textContent=(lm?'Tracking':'Measuring motion in')+' the shared tab. Tap a player in the video to follow them (otherwise it follows the most visible one). Keep this page visible, then press Stop. Stops by itself after 2 minutes of game time'+(rate<1?` (${Math.round(120/rate/60)} minutes at this speed).`:'.');
@@ -496,7 +533,7 @@ async function analyzeTab(){
       $('#prog i').style.width=(t/MAX*100)+'%';setTimeout(tick,1000/15)};
     tick();
   });
-  tabStop=null;trk.poses=[];stream.getTracks().forEach(x=>x.stop());vid.srcObject=null;drawPose(null);
+  tabStop=null;trk.poses=[];bt.boxes=[];stream.getTracks().forEach(x=>x.stop());vid.srcObject=null;drawPose(null);
   $('#tabStop').classList.add('hide');$('#prog i').style.width='100%';$('#drop').classList.remove('hide');
   const dur=rows.length?rows[rows.length-1].t:0,fps=dur>0?Math.max(1,rows.length/dur):15;
   clip=lm?jumpsFromPose(rows,fps):motionOnly(rows,fps);
@@ -561,7 +598,7 @@ jsvg.addEventListener('click',e=>{const i=e.target?.dataset?.j;if(i!=null&&rv.fr
 /* ---------- slow-motion review with skeleton ---------- */
 const rv={frames:[],fps:15,raf:0};
 function frameAt(t){const f=rv.frames;let lo=0,hi=f.length-1;if(hi<0)return null;while(lo<hi){const m=(lo+hi+1)>>1;if(f[m].t<=t)lo=m;else hi=m-1}return f[lo]}
-function rvDraw(){const f=frameAt(vid.currentTime);if(f)drawPoses(f.all,f.sel);$('#rvTime').textContent=`${vid.currentTime.toFixed(2)} s`}
+function rvDraw(){const f=frameAt(vid.currentTime);if(f){if(f.boxes)drawScene(f.boxes,f.sel,f.p);else drawPoses(f.all,f.sel)}$('#rvTime').textContent=`${vid.currentTime.toFixed(2)} s`}
 function rvLoop(){rvDraw();if(!vid.paused)rv.raf=requestAnimationFrame(rvLoop)}
 function setupReview(frames,fps){rv.frames=frames;rv.fps=fps;$('#review').classList.remove('hide');vid.playbackRate=+$('#rvSpeed').value;
   $('#rvJumps').innerHTML=(clip.jumps||[]).map((j,i)=>`<button type="button" data-jw="${i}">Jump ${i+1} · ${j.h} cm</button>`).join('')||'<span class="note">No jumps to jump to.</span>';rvDraw()}
