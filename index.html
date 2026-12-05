@@ -72,6 +72,22 @@ pre,.scroll{overflow-x:auto}
 @media(max-width:760px){.vid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--sub)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* tendon routines */
+.tpls{display:flex;flex-wrap:wrap;gap:8px}
+.tpls button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tex{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(130px,190px);gap:6px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.tex input[type=checkbox]{width:22px;height:22px;min-height:0}
+.tex .cue{grid-column:2/-1;font-size:14px;color:var(--sub)}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--line);color:var(--ink);margin-left:6px;vertical-align:2px}
+.timer{display:grid;gap:10px;text-align:center;}
+@media(min-width:761px){.timer{position:sticky;top:64px}}
+@media(max-width:600px){.tex{grid-template-columns:auto minmax(0,1fr)}.tex>select,.tex>span.note{grid-column:2/-1}}
+.timer .phase{font:600 18px Outfit,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--sub)}
+.timer.hold .phase{color:var(--or)}.timer.rest .phase,.timer.switch .phase{color:var(--ok)}
+.clock{font:700 clamp(72px,16vw,128px)/1 Outfit,sans-serif;font-variant-numeric:tabular-nums}
+.timer .bar{justify-content:center}
+.disc{border-left:4px solid var(--warn);padding:10px 14px;background:var(--card);border-radius:0 12px 12px 0;font-size:14px}
+.day .tnd{font-size:12px;opacity:.85}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -86,6 +102,7 @@ pre,.scroll{overflow-x:auto}
   <button role="tab" data-t="video" aria-selected="false">Video review</button>
   <button role="tab" data-t="plan" aria-selected="false">Matches &amp; plan</button>
   <button role="tab" data-t="log" aria-selected="false">Log a session</button>
+  <button role="tab" data-t="tendon" aria-selected="false">Tendon warm-ups</button>
 </nav>
 
 <main class="band"><div class="wrap">
@@ -174,6 +191,43 @@ pre,.scroll{overflow-x:auto}
   <form class="bar" id="aForm"><input id="aName" placeholder="Name" style="max-width:220px" required><select id="aPos" style="max-width:180px"><option>Outside</option><option>Middle</option><option>Opposite</option><option>Setter</option><option>Libero</option></select><button type="submit">Add athlete</button></form></div>
   <div><h2>Recent sessions</h2><div class="scroll"><table class="stack" id="sTable"><thead><tr><th>Date</th><th>Athlete</th><th>Session</th><th class="n">Min</th><th class="n">RPE</th><th class="n">Load</th><th class="n">Jumps</th><th></th></tr></thead><tbody></tbody></table></div></div>
   <p class="note" id="saveNote"></p>
+</section>
+
+<section id="v-tendon" class="sec hide">
+  <div><h2>Tendon warm-ups</h2><p class="muted" style="margin:0">Isometric holds for knees (patellar tendon), Achilles and shoulders: hold a position without moving, 3–5 sets of 20–45 seconds. Single-leg versions load the tendon more; bands load the rotator cuff.</p></div>
+  <div class="card" id="tToday"></div>
+  <div class="vid">
+    <div class="sec" style="gap:14px">
+      <div><h3 style="margin-bottom:8px">Pick a routine</h3><div class="tpls" id="tTpls"></div><p class="note" id="tTplNote" style="margin:8px 0 0"></p></div>
+      <div class="form">
+        <label>Sets<input type="number" id="tSets" min="1" max="5"></label>
+        <label>Hold (seconds)<input type="number" id="tHold" min="10" max="60" step="5"></label>
+        <label>Rest (seconds)<input type="number" id="tRest" min="10" max="180" step="5"></label>
+      </div>
+      <div id="tList"></div>
+      <p class="note" id="tTotal"></p>
+    </div>
+    <div class="card timer" id="tTimer" aria-live="polite">
+      <div class="phase" id="tPhase">Ready</div>
+      <div class="clock" id="tClock">0:00</div>
+      <h3 id="tEx">Press Start</h3>
+      <div class="muted" id="tCue" style="font-size:15px"></div>
+      <div id="tSet" style="font-weight:600"></div>
+      <div class="prog"><i id="tProg"></i></div>
+      <div class="note" id="tNext"></div>
+      <div class="bar"><button id="tBack" type="button">Back</button><button class="pri" id="tGo" type="button">Start</button><button id="tSkip" type="button">Skip</button><button id="tStop" type="button">Reset</button></div>
+      <label style="justify-content:center;display:flex;gap:8px;align-items:center"><input type="checkbox" id="tSound" checked style="width:20px;min-height:0">Beep at the end of each hold and rest</label>
+    </div>
+  </div>
+  <div><h3 style="margin-bottom:8px">How to dose it</h3>
+  <ul style="margin:0;padding-left:20px;display:grid;gap:6px">
+    <li><b>Effort.</b> Pre-practice and tendon-builder holds should feel hard but steady, about 7 out of 10. Post-practice and match-day holds are lighter, about 5 out of 10.</li>
+    <li><b>Pain rule.</b> Tendon discomfort up to 3 out of 10 during a hold is acceptable if it settles by the next morning. If it is sharper, or worse the next day, shorten the hold or go back to two legs.</li>
+    <li><b>Keep sessions short.</b> Tendon cells respond to roughly the first 10 minutes of loading, then stop responding for about 6 hours. More holds in one go don't add much; a second session 6+ hours later does.</li>
+    <li><b>Progress slowly.</b> Two legs, then longer holds, then single-leg, then add a weight vest or heavier band. Change one thing per week.</li>
+    <li><b>Optional nutrition.</b> In one study, 15 g of gelatin with vitamin C taken about an hour before short loading roughly doubled a collagen-making marker. Worth discussing with your team dietitian.</li>
+  </ul></div>
+  <p class="disc"><b>Not medical advice.</b> These routines are general training ideas for healthy adult athletes. They don't diagnose or treat injuries. An athlete with tendon pain that lasts more than a week, swelling, or pain that keeps getting worse should see a doctor or physical therapist.</p>
 </section>
 
 </div></main>
@@ -301,7 +355,7 @@ function events(){
   $('#evList').innerHTML=ev.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Event</th><th class="n">Matches</th><th>Type</th><th></th></tr></thead><tbody>${ev.map(e=>`<tr><td>${esc(fmt(e.date))}</td><td>${esc(e.name)}</td><td class="n">${esc(e.n)}</td><td>${e.type==='tourn'?'Tournament':'Match'}</td><td><button data-del-ev="${esc(e.id)}">Remove</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No matches entered yet.</p>';
   const days=[];for(let i=0;i<14;i++){const d=iso(addD(new Date(),i));const p=planDay(d);
     const planned=S.sessions.filter(s=>s.date===d);const over=planned.find(s=>RANK[sessLvl(s)]>RANK[p.lvl==='off'?'rec':p.lvl]&&p.lvl!=='match');
-    days.push(`<div class="day ${p.lvl}"><b>${i===0?'Today':esc(parse(d).toLocaleDateString(undefined,{weekday:'short'}))}</b><span>${esc(parse(d).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</span><span>${esc(p.txt)}</span><span>${esc(p.cap)}</span>${over?`<span class="warn">Logged session is too intense</span>`:''}</div>`)}
+    days.push(`<div class="day ${p.lvl}"><b>${i===0?'Today':esc(parse(d).toLocaleDateString(undefined,{weekday:'short'}))}</b><span>${esc(parse(d).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</span><span>${esc(p.txt)}</span><span>${esc(p.cap)}</span><span class="tnd">Tendon: ${esc(tendonFor(d).short)}</span>${over?`<span class="warn">Logged session is too intense</span>`:''}</div>`)}
   $('#strip').innerHTML=days.join('');
 }
 function sessions(){
@@ -309,12 +363,12 @@ function sessions(){
   const nm=id=>S.athletes.find(a=>a.id===id)?.name||'—';
   $('#sTable tbody').innerHTML=rows.map(s=>`<tr><td>${esc(fmt(s.date))}</td><td>${esc(nm(s.ath))}</td><td>${esc(TYPES[s.type])}</td><td class="n">${esc(s.min)}</td><td class="n">${esc(s.rpe)}</td><td class="n">${load(s)}</td><td class="n">${esc(s.jumps||'')}</td><td><button data-del-s="${esc(s.id)}">Delete</button></td></tr>`).join('');
 }
-function render(){header();board();athSelects();events();sessions();}
+function render(){header();board();athSelects();events();sessions();tendonToday();}
 
 /* ---------- tabs ---------- */
 function show(t){$$('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));$$('main section').forEach(s=>s.classList.toggle('hide',s.id!=='v-'+t));if(t==='video')drawJumps()}
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;show(b.dataset.t);history.replaceState(null,'','#'+b.dataset.t)});
-window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['team','video','plan','log'].includes(h))show(h)});
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['team','video','plan','log','tendon'].includes(h))show(h)});
 
 /* ---------- forms ---------- */
 $('#sDate').value=TODAY;$('#evDate').value=iso(addD(new Date(),7));
@@ -557,10 +611,10 @@ async function ask(box,btn,prompt,opts={}){
   btn.disabled=false;
 }
 $('#askPlan').addEventListener('click',()=>{
-  const cal=[];for(let i=0;i<14;i++){const d=iso(addD(new Date(),i)),p=planDay(d);cal.push(`${fmt(d)}: ${p.lvl.toUpperCase()} — ${p.txt} (${p.cap})`)}
+  const cal=[];for(let i=0;i<14;i++){const d=iso(addD(new Date(),i)),p=planDay(d);cal.push(`${fmt(d)}: ${p.lvl.toUpperCase()} — ${p.txt} (${p.cap}); tendon isometrics: ${tendonFor(d).short}`)}
   const ev=S.events.map(e=>`${fmt(e.date)}: ${e.name}, ${e.n} match(es), ${e.type==='tourn'?'tournament':'single match'}`).join('\n')||'none entered';
   ask($('#planAI'),$('#askPlan'),`You are an experienced volleyball strength & conditioning coach. Write a practice plan for the next 7 days for a volleyball team.
-Goal: players arrive at every match fresh enough to last the whole match and every match of a tournament day. Avoid heavy spiking/blocking volume within 48 hours of a match. Use low-impact VO2 work (bike, rower, pool) to keep fitness without jump load. Call out athletes who should be held back.
+Goal: players arrive at every match fresh enough to last the whole match and every match of a tournament day. Avoid heavy spiking/blocking volume within 48 hours of a match. Use low-impact VO2 work (bike, rower, pool) to keep fitness without jump load. Call out athletes who should be held back. Each day lists an isometric tendon routine (knees, Achilles, shoulders); mention it in that day's outline, and keep any heavy tendon-builder session at least 6 hours away from jump training.
 
 Upcoming matches:\n${ev}
 
@@ -579,9 +633,103 @@ ${a?'Training context: '+teamSummary().split('\n').find(l=>l.startsWith(a.name))
 ${imgs.length?`Attached are ${imgs.length} frames (first jumps then last jumps). Compare them for fatigue signs: landing knee angle and valgus, trunk lean, arm swing, approach speed.`:''}
 Give: 1) effort and fatigue verdict in one line, 2) what you see in technique, 3) whether to stop spiking/blocking now, 4) what the next practice should be (high, moderate, low impact, or VO2/recovery). Under 220 words. Note that camera-based estimates are approximate.`,imgs.length?{images:imgs}:{})});
 
+/* ---------- tendon isometrics ---------- */
+/* Variants: two = both legs / standard, one = single-leg / harder, band = with a band. sides:true runs left then right. */
+const TEX={
+  wallsit:{name:'Wall sit',area:'Knee',v:{two:{l:'Two legs',cue:'Back flat on the wall, thighs about parallel to the floor, knees over toes.'},one:{l:'Single-leg',sides:1,cue:'Same position, lift one foot an inch off the floor. Shift weight onto the working leg.'}}},
+  spanish:{name:'Spanish squat',area:'Knee',v:{band:{l:'Band behind knees',cue:'Heavy band or strap behind both knees, anchored to a post. Sit back so shins stay vertical, knees bent 60–90°. Loads the patellar tendon with little knee pain.'}}},
+  split:{name:'Split-squat hold',area:'Knee',v:{two:{l:'Split stance',cue:'Back knee just above the floor, front shin vertical, tall trunk.',sides:1},one:{l:'Rear foot on bench',sides:1,cue:'Back foot up on a bench (Bulgarian). Most of the load goes through the front knee.'}}},
+  calf:{name:'Calf-raise hold',area:'Achilles',v:{two:{l:'Two legs',cue:'Knees straight, rise to mid-height (not full tiptoe) and hold. Fingertips on a wall for balance.'},one:{l:'Single-leg',sides:1,cue:'On one foot, off a step edge if you have one. Mid-height, knee straight.'}}},
+  soleus:{name:'Bent-knee calf hold',area:'Achilles',v:{two:{l:'Two legs',cue:'Knees bent about 30°, heels lifted to mid-height. Works the soleus, which takes most of the landing load.'},one:{l:'Single-leg',sides:1,cue:'Same on one leg. Back against a wall helps.'}}},
+  erside:{name:'Band external-rotation hold',area:'Shoulder',v:{band:{l:'Elbow at side',sides:1,cue:'Elbow tucked at your side (towel under the arm), elbow 90°. Rotate the forearm out against the band about 45° and hold.'}}},
+  er90:{name:'Band 90/90 external-rotation hold',area:'Shoulder',v:{band:{l:'Arm at shoulder height',sides:1,cue:'Upper arm out at shoulder height, elbow 90°, forearm pointing up: the spiking position. Hold against a band anchored in front.'}}},
+  plank:{name:'Front plank',area:'Shoulder / trunk',v:{two:{l:'Standard',cue:'Forearms under shoulders, push the floor away, squeeze glutes.'},one:{l:'One foot lifted',sides:1,cue:'Same, with one foot lifted off the floor.'}}},
+  side:{name:'Side plank',area:'Shoulder / trunk',v:{two:{l:'Standard',sides:1,cue:'Elbow under shoulder, hips high, body in a straight line.'},one:{l:'Top leg lifted',sides:1,cue:'Same, with the top leg raised.'}}}
+};
+const TTPL={
+  pre:{name:'Pre-practice',short:'pre-practice holds',sets:3,hold:30,rest:30,ex:[['spanish','band'],['calf','one'],['erside','band']],note:'Before warm-up on practice days. Hard but steady holds (about 7/10). Can ease knee and Achilles pain for about 45 minutes, which is a good window for jumping.'},
+  post:{name:'Post-practice',short:'post-practice cool-down',sets:3,hold:30,rest:30,ex:[['wallsit','two'],['soleus','two'],['plank','two'],['side','two']],note:'After practice. Lighter holds (about 5/10) to settle sore tendons. Not a strength session: tendons have just been loaded.'},
+  match:{name:'Match-day primer',short:'match primer',sets:2,hold:20,rest:30,ex:[['wallsit','two'],['calf','two'],['er90','band']],note:'30–60 minutes before the match warm-up, or the day before a match. Wake the tendons up, don\'t tire them: moderate effort, two legs.'},
+  build:{name:'Tendon builder',short:'tendon builder',sets:4,hold:45,rest:45,ex:[['spanish','band'],['calf','one'],['er90','band']],note:'The strength session for tendons. On recovery, low-impact or rest days, or at least 6 hours away from jump training. Single-leg and longer holds, hard effort.'}
+};
+const fmtS=t=>{t=Math.max(0,Math.ceil(t));return `${Math.floor(t/60)}:${pad(t%60)}`};
+function tendonFor(day){
+  const p=planDay(day),nx=nextEvent(day);
+  if(p.lvl==='match')return {tpl:['match'],short:'match primer',why:'Match day: a short primer 30–60 minutes before the warm-up. No tendon builder today.'};
+  if(nx&&nx.d===1)return {tpl:['match'],short:'primer only',why:'Match tomorrow: a light primer is enough. Keep heavy holds out so legs stay fresh.'};
+  if(p.lvl==='high'||p.lvl==='mod')return {tpl:['pre','post'],short:'pre + post',why:`${p.lvl==='high'?'Heavy-jump day':'Moderate jump day'}: pre-practice holds before the warm-up and a light cool-down after. If you want a tendon builder too, do it at least 6 hours before or after practice.`};
+  if(p.lvl==='off')return {tpl:['build'],short:'builder (optional)',why:'Rest day: a short tendon builder is optional. It takes about 10 minutes and doesn\'t add jump load.'};
+  return {tpl:['build'],short:'builder',why:'Low-impact day: the best day for the tendon builder (single-leg, longer holds), since there\'s little jump load to recover from.'};
+}
+let tCur='pre',tCfg=null;
+function tLoad(k){const t=TTPL[k];tCur=k;tCfg={sets:t.sets,hold:t.hold,rest:t.rest,ex:Object.keys(TEX).map(id=>{const m=t.ex.find(e=>e[0]===id);return{id,on:!!m,v:m?m[1]:Object.keys(TEX[id].v)[0]}})};
+  tCfg.ex.sort((a,b)=>(b.on-a.on)||(t.ex.findIndex(e=>e[0]===a.id)-t.ex.findIndex(e=>e[0]===b.id)));tDraw();tReset()}
+function tSteps(){
+  const st=[];const on=tCfg.ex.filter(e=>e.on);if(!on.length)return st;
+  st.push({k:'ready',secs:10,e:on[0]});
+  on.forEach((e,ei)=>{const v=TEX[e.id].v[e.v],sides=v.sides?['Left','Right']:[null];
+    for(let s=1;s<=tCfg.sets;s++){sides.forEach((sd,si)=>{st.push({k:'hold',secs:tCfg.hold,e,set:s,side:sd});if(si<sides.length-1)st.push({k:'switch',secs:5,e,set:s,side:sides[si+1]})});
+      const last=s===tCfg.sets&&ei===on.length-1;if(!last)st.push({k:'rest',secs:tCfg.rest,e:s===tCfg.sets?on[ei+1]:e,set:s===tCfg.sets?1:s+1})}});
+  return st;
+}
+function tDraw(){
+  $('#tTpls').innerHTML=Object.entries(TTPL).map(([k,t])=>`<button type="button" data-tpl="${k}" aria-pressed="${k===tCur}">${esc(t.name)}</button>`).join('');
+  $('#tTplNote').textContent=TTPL[tCur].note;
+  $('#tSets').value=tCfg.sets;$('#tHold').value=tCfg.hold;$('#tRest').value=tCfg.rest;
+  $('#tList').innerHTML=tCfg.ex.map((e,i)=>{const x=TEX[e.id];const vs=Object.entries(x.v);
+    return `<div class="tex"><input type="checkbox" data-ti="${i}" ${e.on?'checked':''} aria-label="Include ${esc(x.name)}"><div><b>${esc(x.name)}</b><span class="tag">${esc(x.area)}</span></div>
+    ${vs.length>1?`<select data-tv="${i}" aria-label="${esc(x.name)} version">${vs.map(([k,v])=>`<option value="${k}" ${k===e.v?'selected':''}>${esc(v.l)}</option>`).join('')}</select>`:`<span class="note">${esc(vs[0][1].l)}</span>`}
+    ${e.on?`<div class="cue">${esc(x.v[e.v].cue)}${x.v[e.v].sides?' Each side.':''}</div>`:''}</div>`}).join('');
+  const st=tSteps(),tot=st.reduce((t,s)=>t+s.secs,0);
+  $('#tTotal').textContent=st.length?`${tCfg.ex.filter(e=>e.on).length} exercises, about ${Math.round(tot/60)} minutes including rests. Roughly 10 minutes per tendon area is plenty.`:'Tick at least one exercise.';
+}
+$('#tTpls').addEventListener('click',e=>{const b=e.target.closest('[data-tpl]');if(b)tLoad(b.dataset.tpl)});
+$('#tList').addEventListener('change',e=>{const i=e.target.dataset.ti,v=e.target.dataset.tv;if(i!=null)tCfg.ex[i].on=e.target.checked;if(v!=null)tCfg.ex[v].v=e.target.value;tDraw();tReset()});
+for(const [id,k,lo,hi] of [['#tSets','sets',1,5],['#tHold','hold',10,60],['#tRest','rest',10,180]])$(id).addEventListener('change',e=>{tCfg[k]=Math.max(lo,Math.min(hi,Math.round(+e.target.value)||tCfg[k]));tDraw();tReset()});
+/* timer */
+const T={st:[],i:0,left:0,run:false,end:0,iv:null,beepAt:null,ac:null,lock:null};
+function beep(f=880,d=.15){if(!$('#tSound').checked)return;try{T.ac=T.ac||new (window.AudioContext||window.webkitAudioContext)();const o=T.ac.createOscillator(),g=T.ac.createGain();o.frequency.value=f;g.gain.value=.15;o.connect(g);g.connect(T.ac.destination);o.start();o.stop(T.ac.currentTime+d)}catch(e){}}
+function tShow(){
+  const s=T.st[T.i];const tm=$('#tTimer');
+  if(!s){tm.className='card timer';$('#tPhase').textContent=T.st.length&&T.i>=T.st.length?'Done':'Ready';$('#tClock').textContent=T.i>=T.st.length&&T.st.length?'✓':fmtS(T.st[0]?.secs||0);$('#tEx').textContent=T.st.length&&T.i>=T.st.length?'Routine complete. Nice work.':'Press Start';$('#tCue').textContent='';$('#tSet').textContent='';$('#tNext').textContent='';$('#tProg').style.width=T.i>=T.st.length&&T.st.length?'100%':'0';$('#tGo').textContent=T.i>=T.st.length&&T.st.length?'Again':'Start';return}
+  const x=TEX[s.e.id],v=x.v[s.e.v];
+  tm.className='card timer '+s.k;
+  $('#tPhase').textContent={ready:'Get ready',hold:'Hold',rest:'Rest',switch:'Switch sides'}[s.k];
+  $('#tClock').textContent=fmtS(T.left);
+  $('#tEx').textContent=`${x.name} · ${v.l}`;$('#tCue').textContent=v.cue;
+  $('#tSet').textContent=s.k==='ready'?'':`${s.k==='rest'?'Next: ':''}Set ${s.set} of ${tCfg.sets}${s.side?' · '+s.side+' side':''}`;
+  const nx=T.st.slice(T.i+1).find(q=>q.k==='hold');$('#tNext').textContent=nx&&nx.e!==s.e?`Up next: ${TEX[nx.e.id].name}`:'';
+  $('#tProg').style.width=(T.i/T.st.length*100)+'%';
+  $('#tGo').textContent=T.run?'Pause':T.i>0||T.left<s.secs?'Resume':'Start';
+}
+function tGoto(i){T.i=i;const s=T.st[i];if(!s){tFinish();return}T.left=s.secs;T.end=performance.now()+T.left*1000;T.beepAt=3;tShow()}
+function tTick(){if(!T.run)return;T.left=(T.end-performance.now())/1000;
+  if(T.beepAt&&T.left<=T.beepAt&&T.left>0){beep(660,.08);T.beepAt--}
+  if(T.left<=0){const s=T.st[T.i];beep(s.k==='hold'?520:990,.3);navigator.vibrate?.(s.k==='hold'?[200,100,200]:200);tGoto(T.i+1);return}
+  $('#tClock').textContent=fmtS(T.left)}
+async function tPlay(){if(!T.st.length)T.st=tSteps();if(!T.st.length)return;if(T.i>=T.st.length)tGoto(0);if(!T.left)tGoto(T.i);T.run=true;T.end=performance.now()+T.left*1000;clearInterval(T.iv);T.iv=setInterval(tTick,100);beep(880,.05);try{T.lock=await navigator.wakeLock?.request('screen')}catch(e){}tShow()}
+function tPause(){T.run=false;clearInterval(T.iv);T.lock?.release?.().catch(()=>{});T.lock=null;tShow()}
+function tReset(){tPause();T.st=tSteps();T.i=0;T.left=T.st[0]?.secs||0;tShow()}
+function tFinish(){tPause();T.i=T.st.length;S.tlog=(S.tlog||[]).concat({date:TODAY,ts:Date.now(),tpl:tCur}).slice(-60);save();tShow();tendonToday()}
+$('#tGo').addEventListener('click',()=>T.run?tPause():tPlay());
+$('#tSkip').addEventListener('click',()=>{if(!T.st.length)return;tGoto(Math.min(T.i+1,T.st.length));if(T.run)T.end=performance.now()+T.left*1000});
+$('#tBack').addEventListener('click',()=>{if(!T.st.length)return;tGoto(Math.max(0,T.i-1))});
+$('#tStop').addEventListener('click',tReset);
+document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&T.run&&!T.lock){try{T.lock=await navigator.wakeLock?.request('screen')}catch(e){}}});
+function tendonToday(){
+  const r=tendonFor(TODAY),last=(S.tlog||[]).slice(-1)[0];
+  const red=S.athletes.filter(a=>metrics(a).lvl==='r').map(a=>a.name);
+  let lastTxt='';if(last){const h=(Date.now()-last.ts)/36e5;lastTxt=`Last routine: ${TTPL[last.tpl]?.name||last.tpl}, ${h<1?'under an hour':h<48?Math.round(h)+' hours':Math.round(h/24)+' days'} ago.${(last.tpl==='build'||last.tpl==='pre')&&h<6?` Wait about ${Math.ceil(6-h)} more hour${Math.ceil(6-h)>1?'s':''} before another hard tendon session.`:''}`}
+  $('#tToday').innerHTML=`<h3 style="margin-bottom:6px">Today: ${esc(r.tpl.map(k=>TTPL[k].name).join(' + '))}</h3><p style="margin:0">${esc(r.why)}</p>
+  ${red.length?`<p style="margin:8px 0 0">Holds are still fine for athletes flagged for recovery today (<b>${esc(red.join(', '))}</b>) at a lighter effort. Stop any hold that hurts more than 3 out of 10.</p>`:''}
+  <div class="bar" style="margin-top:10px">${r.tpl.map(k=>`<button type="button" data-tload="${k}">Load ${esc(TTPL[k].name.toLowerCase())}</button>`).join('')}</div>${lastTxt?`<p class="note" style="margin:8px 0 0">${esc(lastTxt)}</p>`:''}`;
+}
+$('#tToday').addEventListener('click',e=>{const b=e.target.closest('[data-tload]');if(b){tLoad(b.dataset.tload);$('#tTimer').scrollIntoView({behavior:'smooth',block:'nearest'})}});
+tLoad(tendonFor(TODAY).tpl[0]);
+
 /* ---------- boot ---------- */
 render();
-{const h=location.hash.slice(1);if(['team','video','plan','log'].includes(h))show(h)}
+{const h=location.hash.slice(1);if(['team','video','plan','log','tendon'].includes(h))show(h)}
 (async()=>{
   try{const s=typeof claude!=='undefined'&&await claude.use('sample');if(s){sampleFn=s}else useProxy()}catch(e){useProxy()}
   try{db=await claude.use('db');const user=await claude.use('user');
