@@ -99,9 +99,9 @@ pre,.scroll{overflow-x:auto}
   <div class="vid">
     <div class="sec" style="gap:12px">
       <div class="drop" id="drop">
-        <b>Pick a recorded video</b>
+        <b>Record or pick a video</b>
         <span class="muted">or</span>
-        <label class="btn" style="color:var(--ink);position:relative">Choose a video<input id="file" type="file" accept="video/*" class="vh"></label>
+        <div class="bar" style="justify-content:center"><label class="btn" style="color:var(--ink);position:relative">Record video<input id="rec" type="file" accept="video/*" capture="environment" class="vh"></label><label class="btn" style="color:var(--ink);position:relative">Choose a video<input id="file" type="file" accept="video/*" class="vh"></label></div>
         <span class="note">Tip: phone on a tripod, whole body in frame, camera at hip height.</span>
       </div>
       <div class="stage hide" id="stage"><video id="vid" playsinline muted></video><canvas id="ov"></canvas></div>
@@ -299,7 +299,6 @@ function render(){header();board();athSelects();events();sessions();}
 /* ---------- tabs ---------- */
 function show(t){$$('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));$$('main section').forEach(s=>s.classList.toggle('hide',s.id!=='v-'+t));if(t==='video')drawJumps()}
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;show(b.dataset.t);history.replaceState(null,'','#'+b.dataset.t)});
-const h=location.hash.slice(1);if(['team','video','plan','log'].includes(h))show(h);
 window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['team','video','plan','log'].includes(h))show(h)});
 
 /* ---------- forms ---------- */
@@ -332,7 +331,7 @@ async function getPose(){
   }catch(e){pose=null;console.warn(e)}
   return pose;
 }
-const seek=t=>new Promise(r=>{const f=()=>{vid.removeEventListener('seeked',f);r()};vid.addEventListener('seeked',f);vid.currentTime=t});
+const seek=t=>new Promise(r=>{const f=()=>{clearTimeout(to);vid.removeEventListener('seeked',f);r()};const to=setTimeout(f,3000);vid.addEventListener('seeked',f);vid.currentTime=t});
 function grab(){const c=document.createElement('canvas');const w=480,h=Math.round(480*vid.videoHeight/vid.videoWidth)||270;c.width=w;c.height=h;c.getContext('2d').drawImage(vid,0,0,w,h);return new Promise(r=>c.toBlob(r,'image/jpeg',.8))}
 function drawPose(lm){octx.clearRect(0,0,ov.width,ov.height);if(!lm)return;
   const bw=ov.width,bh=ov.height,vr=vid.videoWidth/vid.videoHeight,cr=bw/bh;let w=bw,hh=bh,ox=0,oy=0;if(vr>cr){hh=bw/vr;oy=(bh-hh)/2}else{w=bh*vr;ox=(bw-w)/2}
@@ -341,8 +340,10 @@ function drawPose(lm){octx.clearRect(0,0,ov.width,ov.height);if(!lm)return;
 async function analyze(file){
   $('#drop').classList.add('hide');$('#stage').classList.remove('hide');$('#prog').classList.remove('hide');
   $('#saveClip').disabled=$('#askClip').disabled=true;$('#clipAI').classList.add('hide');
-  vid.src=URL.createObjectURL(file);
-  await new Promise((r,j)=>{vid.onloadeddata=r;vid.onerror=()=>j(new Error('This video format could not be read. Try MP4.'))});
+  $('#vstatus').textContent='Opening video…';$('#prog i').style.width='0';
+  vid.preload='auto';vid.src=URL.createObjectURL(file);vid.load();
+  await new Promise((r,j)=>{const to=setTimeout(()=>j(new Error('This video could not be opened in the browser. Try a shorter clip, or record with your camera\'s standard (not high-efficiency/HEVC) video setting.')),20000);vid.onloadeddata=()=>{clearTimeout(to);r()};vid.onerror=()=>{clearTimeout(to);j(new Error('This video format could not be read. Try an MP4 recorded with your camera\'s standard video setting.'))}});
+  if(!isFinite(vid.duration)||!vid.duration)throw new Error('Could not read the length of this video. Try another clip.');
   ov.width=ov.clientWidth*devicePixelRatio;ov.height=ov.clientHeight*devicePixelRatio;
   const lm=await getPose();
   const dur=Math.min(vid.duration||0,120),fps=lm?15:10,N=Math.floor(dur*fps);
@@ -360,7 +361,7 @@ async function analyze(file){
   keyframes=[];for(const t of (clip.peaks||[]).slice(0,2).concat((clip.peaks||[]).slice(-2))){await seek(t);keyframes.push(await grab())}
   if(!keyframes.length){for(const f of [.2,.5,.8]){await seek(dur*f);keyframes.push(await grab())}}
   drawPose(null);vid.currentTime=0;vid.controls=true;
-  $('#vstatus').textContent=lm?`Tracked ${rows.filter(r=>!r.miss).length} of ${rows.length} frames.`:'Measured motion intensity. Jump heights need body tracking, which this viewer blocked.';
+  $('#vstatus').textContent=lm?`Tracked ${rows.filter(r=>!r.miss).length} of ${rows.length} frames.${rows.filter(r=>!r.miss).length<rows.length*.3?' Couldn\'t find a person in most frames. Film one player side-on with their whole body in view.':''}`:'Measured motion intensity. Jump heights need body tracking, which this viewer blocked.';
   showClip();
 }
 function median(a){const s=[...a].sort((x,y)=>x-y);return s[s.length>>1]??0}
@@ -403,7 +404,8 @@ function drawJumps(){
   jsvg.innerHTML=s;
 }
 const jro=new ResizeObserver(drawJumps);jro.observe(jsvg);
-$('#file').addEventListener('change',e=>{const f=e.target.files[0];if(f)analyze(f).catch(err=>{$('#vstatus').textContent=err.message})});
+const onPick=e=>{const f=e.target.files[0];e.target.value='';if(f)analyze(f).catch(err=>{$('#vstatus').textContent=err.message;$('#prog').classList.add('hide');$('#stage').classList.add('hide');$('#drop').classList.remove('hide')})};
+$('#file').addEventListener('change',onPick);$('#rec').addEventListener('change',onPick);
 $('#drop').addEventListener('dragover',e=>e.preventDefault());
 $('#drop').addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f&&f.type.startsWith('video'))analyze(f).catch(err=>{$('#vstatus').textContent=err.message})});
 $('#saveClip').addEventListener('click',()=>{if(!clip)return;S.clips.push({ath:$('#vAth').value,date:TODAY,drill:$('#vDrill').value,jumps:clip.jumps.length,first:clip.first,last:clip.last,drop:clip.drop});save();render();$('#vstatus').textContent='Saved. The readiness board now uses this clip.'});
@@ -445,6 +447,7 @@ Give: 1) effort and fatigue verdict in one line, 2) what you see in technique, 3
 
 /* ---------- boot ---------- */
 render();
+{const h=location.hash.slice(1);if(['team','video','plan','log'].includes(h))show(h)}
 (async()=>{
   try{const s=await claude.use('sample');if(s){sampleFn=s}else{$('#askPlan').disabled=true;$('#planNote').textContent='Claude is not available in this view.';$('#askClip').classList.add('hide')}}catch(e){}
   try{db=await claude.use('db');const user=await claude.use('user');
