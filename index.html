@@ -106,7 +106,7 @@ pre,.scroll{overflow-x:auto}
         <div class="bar" style="justify-content:center"><label class="btn" style="color:var(--ink);position:relative">Record video<input id="rec" type="file" accept="video/*" capture="environment" class="vh"></label><label class="btn" style="color:var(--ink);position:relative">Choose a video<input id="file" type="file" accept="video/*" class="vh"></label></div>
         <label class="chk"><input type="checkbox" id="detail"> Detailed analysis (slower): every frame, stronger tracking model, slow-motion review</label>
         <span class="note">Tip: phone on a tripod, whole body in frame, camera at hip height.</span>
-        <div id="tabBox" class="hide" style="display:grid;gap:6px;place-items:center"><button id="tabBtn" type="button">Analyze a browser tab</button><span class="note">On a computer (Chrome or Edge): play a YouTube replay or live stream in another tab, then pick that tab. Best on close shots of one player at normal speed. Wide match broadcasts with many players track poorly.</span></div>
+        <div id="tabBox" class="hide" style="display:grid;gap:6px;place-items:center"><div class="bar" style="justify-content:center"><button id="tabBtn" type="button">Analyze a browser tab</button><label class="chk">Video playing at<select id="tabSpeed" style="width:auto"><option value="1">1× (normal)</option><option value=".75">¾×</option><option value=".5">½×</option><option value=".25">¼×</option></select></label></div><span class="note">On a computer (Chrome or Edge): play a YouTube replay or live stream in another tab, then pick that tab. Tip: set YouTube to ½ speed (gear icon › Playback speed) for more frames per jump, especially with several players, and pick the same speed here so heights stay correct. Wide match broadcasts with many players track poorly.</span></div>
       </div>
       <div class="stage hide" id="stage"><video id="vid" playsinline muted></video><canvas id="ov"></canvas></div>
       <div class="prog hide" id="prog"><i></i></div>
@@ -428,13 +428,14 @@ async function analyzeTab(){
   const lm=await getPose();
   const ctx={prev:null,sx:(()=>{const c=document.createElement('canvas');c.width=64;c.height=36;return c.getContext('2d',{willReadFrequently:true})})()};
   trk.target=null;trk.poses=[];rv.frames=[];
+  const rate=+$('#tabSpeed').value||1;
   const rows=[],MAX=120,t0=performance.now();let lastTs=0,lastGrab=-99,hiddenWarned=false;keyframes=[];
-  $('#vstatus').textContent=(lm?'Tracking':'Measuring motion in')+' the shared tab. Tap a player in the video to follow them (otherwise it follows the most visible one). Keep this page visible, then press Stop. Stops by itself after 2 minutes.';
+  $('#vstatus').textContent=(lm?'Tracking':'Measuring motion in')+' the shared tab. Tap a player in the video to follow them (otherwise it follows the most visible one). Keep this page visible, then press Stop. Stops by itself after 2 minutes of game time'+(rate<1?` (${Math.round(120/rate/60)} minutes at this speed).`:'.');
   await new Promise(done=>{
     let stopped=false;const stop=()=>{if(stopped)return;stopped=true;done()};
     tabStop=stop;stream.getVideoTracks()[0].addEventListener('ended',stop);
     const tick=async()=>{if(stopped)return;
-      const now=performance.now(),t=(now-t0)/1000;if(t>=MAX)return stop();
+      const now=performance.now(),t=(now-t0)/1000*rate;if(t>=MAX)return stop();
       if(document.hidden&&!hiddenWarned){hiddenWarned=true;$('#vstatus').textContent='This page is hidden, so tracking slows down. Put Court Load and the video side by side.'}
       if(vid.readyState>=2){const ts=Math.max(lastTs+1,Math.round(now));lastTs=ts;rows.push(sampleRow(lm,t,ts,ctx));if(lm&&trk.lostFor===15)$('#vstatus').textContent='Lost the player. Tap them in the video to keep following.';
         if(t-lastGrab>=25&&keyframes.length<4){lastGrab=t;grab().then(b=>keyframes.push(b))}}
@@ -446,7 +447,7 @@ async function analyzeTab(){
   const dur=rows.length?rows[rows.length-1].t:0,fps=dur>0?Math.max(1,rows.length/dur):15;
   clip=lm?jumpsFromPose(rows,fps):motionOnly(rows,fps);
   const okN=rows.filter(r=>!r.miss).length;
-  $('#vstatus').textContent=lm?`Tracked ${okN} of ${rows.length} frames (${fps.toFixed(0)} per second) from the shared tab.${okN<rows.length*.3?' Couldn\'t find a person in most frames. Close shots of one player work best.':''} Live estimates are rougher than a recorded clip.`:'Measured motion intensity from the shared tab.';
+  $('#vstatus').textContent=lm?`Tracked ${okN} of ${rows.length} frames (${fps.toFixed(0)} per second) from the shared tab${rate<1?`, adjusted for ${rate}× playback`:''}.${okN<rows.length*.3?' Couldn\'t find a person in most frames. Close shots of one player work best.':''} Live estimates are rougher than a recorded clip.`:'Measured motion intensity from the shared tab.';
   showClip();
 }
 $('#tabBtn').addEventListener('click',()=>analyzeTab().catch(err=>{$('#vstatus').textContent=err.message;$('#tabStop').classList.add('hide')}));
