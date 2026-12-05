@@ -1,0 +1,10 @@
+# Court Load
+
+Volleyball athlete load, fatigue and recovery planner.
+
+- **Team**: daily readiness per athlete (7-day vs 28-day load, video jump-height drop, soreness, sleep).
+- **Video review**: upload or record a drill clip; MediaPipe pose tracking counts jumps and steps, estimates jump height from flight time, and flags fatigue when height drops. Optional Claude review of keyframes.
+- **Matches & plan**: enter matches/tournament days; 14-day intensity plan counted back from match day, flags practices that are too intense; Claude writes a weekly plan.
+- **Log a session**: minutes, RPE, jumps, soreness, sleep, heart rate.
+
+Runs as a single page (`index.html`). `mp/` holds the MediaPipe tasks-vision 0.10.14 bundle, its WASM, and the pose_landmarker_lite model (base64 in `pose.b64.txt`).

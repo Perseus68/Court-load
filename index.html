@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Court Load</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a coach's clipboard — direct, practical, one clear call per athlete.
+   IDEA: the gym whiteboard: who's fresh, who sits out of spiking, what the week looks like before match day.
+   PICTURE: readiness board of athlete cards + a 14-day intensity strip counting down to the next match.
+   COLOUR and TYPE: sky #4fb3e8 field, ink #10223a, orange #ff7a1a for "stop"/match; Outfit 600 + Inter.
+   LAYOUT: sky band with the finding and key figures, tabs below, one working view at a time. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8f1fa);--sub:light-dark(#4a5d75,#9fb3c8);--sky:#4fb3e8;--skyd:light-dark(#2b8fc7,#1f6f9e);--card:light-dark(#f3f8fc,#122238);--line:light-dark(#d6e4ef,#21364f);--or:#ff7a1a;--ok:#1f9d6a;--warn:#e0a400;--bad:#e5484d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:24px;margin-bottom:12px}h3{font-size:18px}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--sky);color:#10223a}
+.top p{margin:8px 0 0;max-width:70ch;font-size:17px}
+.kpis{display:flex;flex-wrap:wrap;gap:12px 32px;margin-top:20px}
+.kpi b{display:block;font:700 clamp(26px,4vw,36px)/1 Outfit,sans-serif}.kpi span{font-size:14px}
+.kpi.alert b{color:#b23b00}
+nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);padding:0 max(5vw,16px);position:sticky;top:0;background:var(--bg);z-index:5}
+nav button{flex:none;background:none;border:0;border-bottom:3px solid transparent;color:var(--sub);font:600 16px Outfit,sans-serif;padding:14px 14px;min-height:48px;cursor:pointer}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--or)}
+button,.btn{font:600 15px Inter,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 16px;min-height:44px;cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{font:16px Inter,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;width:100%}
+label{display:block;font-size:14px;color:var(--sub)}label>input,label>select,label>textarea{margin-top:4px;color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:14px}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:12px;align-items:end}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.ath{display:grid;gap:8px}
+.ath .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.score{font:700 34px/1 Outfit,sans-serif}
+.pill{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;color:#fff;white-space:nowrap}
+.g{background:var(--ok)}.y{background:var(--warn);color:#10223a}.r{background:var(--bad)}.o{background:var(--or)}
+.meter{height:8px;border-radius:9px;background:var(--line);overflow:hidden}.meter i{display:block;height:100%}
+.facts{font-size:14px;color:var(--sub);display:flex;flex-wrap:wrap;gap:4px 14px}
+.call{font-weight:600}
+.strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(96px,1fr);gap:6px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.day{scroll-snap-align:start;border-radius:12px;padding:10px 8px;min-height:150px;display:flex;flex-direction:column;gap:4px;color:#10223a;font-size:13px}
+.day b{font:600 15px Outfit,sans-serif}
+.day.match{background:var(--or);color:#fff}.day.high{background:#4fb3e8}.day.mod{background:#a9d8f2}.day.low{background:#dff1fb}.day.rec{background:#d9f2e6}.day.off{background:var(--card);color:var(--ink);border:1px dashed var(--line)}
+.day .warn{margin-top:auto;font-weight:600;color:#b23b00}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--sub);margin:10px 0}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}th{font-size:13px;color:var(--sub);font-weight:600}td.n,th.n{text-align:right;white-space:nowrap}
+.fig{position:relative;min-height:260px}.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.vid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;align-items:start}
+.stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.drop{border:2px dashed var(--skyd);border-radius:14px;padding:24px;text-align:center;display:grid;gap:10px;place-items:center;min-height:220px}
+.prog{height:10px;background:var(--line);border-radius:9px;overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--or);transition:width .2s}
+.ai{white-space:pre-wrap;font-size:15px;background:var(--card);border-left:4px solid var(--sky);padding:14px 16px;border-radius:0 12px 12px 0;max-height:520px;overflow:auto}
+.note{font-size:13px;color:var(--sub)}
+.muted{color:var(--sub)}
+.hide{display:none!important}
+.sec{display:grid;gap:22px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+pre,.scroll{overflow-x:auto}
+@media(max-width:760px){.vid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--sub)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1 id="finding">Court Load</h1>
+  <p id="sub">Jump counts, fatigue and recovery for your volleyball squad, planned back from match day.</p>
+  <div class="kpis" id="kpis"></div>
+</div></header>
+<nav role="tablist" id="tabs">
+  <button role="tab" data-t="team" aria-selected="true">Team</button>
+  <button role="tab" data-t="video" aria-selected="false">Video review</button>
+  <button role="tab" data-t="plan" aria-selected="false">Matches &amp; plan</button>
+  <button role="tab" data-t="log" aria-selected="false">Log a session</button>
+</nav>
+
+<main class="band"><div class="wrap">
+
+<section id="v-team" class="sec">
+  <div><h2>Readiness today</h2><p class="muted" style="margin:0">Each score blends 7-day vs 28-day training load (ACWR), the last video's jump-height drop, soreness and sleep. Red means stop spiking and blocking today.</p></div>
+  <div class="grid" id="board"></div>
+  <p class="note" id="sampleNote">Showing sample athletes and sessions. <button id="clearSample">Clear sample data</button></p>
+</section>
+
+<section id="v-video" class="sec hide">
+  <div><h2>Review a clip</h2><p class="muted" style="margin:0">Record or upload a side-on video of a drill (10 s – 2 min). Court Load tracks the body, counts jumps and steps, measures each jump's height from flight time, and checks whether height drops as the drill goes on.</p></div>
+  <div class="vid">
+    <div class="sec" style="gap:12px">
+      <div class="drop" id="drop">
+        <b>Drop a video here</b>
+        <span class="muted">or</span>
+        <label class="btn" style="color:var(--ink)">Record or choose video<input id="file" type="file" accept="video/*" capture="environment" class="hide"></label>
+        <span class="note">Tip: phone on a tripod, whole body in frame, camera at hip height.</span>
+      </div>
+      <div class="stage hide" id="stage"><video id="vid" playsinline muted></video><canvas id="ov"></canvas></div>
+      <div class="prog hide" id="prog"><i></i></div>
+      <div class="note" id="vstatus" aria-live="polite"></div>
+    </div>
+    <div class="sec" style="gap:12px">
+      <div class="form">
+        <label>Athlete<select id="vAth"></select></label>
+        <label>Drill<select id="vDrill"><option>Spiking approach</option><option>Blocking footwork</option><option>Serve receive</option><option>Scrimmage</option><option>Jump testing</option></select></label>
+      </div>
+      <div class="kpis" id="vk" style="margin:0"></div>
+      <div class="fig card" style="min-height:220px;padding:0"><svg id="jchart"></svg></div>
+      <div class="bar"><button class="pri" id="saveClip" disabled>Save to athlete</button><button id="askClip" disabled>Ask Claude about form &amp; fatigue</button></div>
+      <div class="ai hide" id="clipAI"></div>
+    </div>
+  </div>
+</section>
+
+<section id="v-plan" class="sec hide">
+  <div><h2>Upcoming matches</h2>
+  <form class="form" id="evForm">
+    <label>Date<input type="date" id="evDate" required></label>
+    <label>Opponent or event<input id="evName" placeholder="Regional qualifier" required></label>
+    <label>Matches that day<input type="number" id="evN" min="1" max="8" value="1"></label>
+    <label>Type<select id="evType"><option value="match">Single match</option><option value="tourn">Tournament day</option></select></label>
+    <button class="pri" type="submit">Add</button>
+  </form>
+  <div id="evList" style="margin-top:12px"></div></div>
+  <div><h2>Next 14 days</h2>
+  <div class="legend"><span><i style="background:var(--or)"></i>Match</span><span><i style="background:#4fb3e8"></i>High: full spiking &amp; blocking</span><span><i style="background:#a9d8f2"></i>Moderate: capped jumps</span><span><i style="background:#dff1fb"></i>Low: technique, no max jumps</span><span><i style="background:#d9f2e6"></i>Recovery / low-impact VO₂</span></div>
+  <div class="strip" id="strip"></div>
+  <p class="note">Rules: match day −1 low, −2 moderate, tournament day +1 recovery, two events within 3 days keeps everything between them low or moderate. Planned practices you log above the day's level are flagged.</p></div>
+  <div><h2>Weekly plan from Claude</h2>
+  <div class="bar"><button class="pri" id="askPlan">Write this week's practice plan</button><span class="note" id="planNote">Uses the calendar above, team load and each athlete's readiness.</span></div>
+  <div class="ai hide" id="planAI" style="margin-top:12px"></div></div>
+</section>
+
+<section id="v-log" class="sec hide">
+  <div><h2>Log a practice or plan one</h2>
+  <form class="form" id="sForm">
+    <label>Athlete<select id="sAth"><option value="*">Whole team</option></select></label>
+    <label>Date<input type="date" id="sDate" required></label>
+    <label>Session type<select id="sType"><option value="spike">Spiking &amp; blocking</option><option value="scrim">Scrimmage</option><option value="tech">Technique / serve receive</option><option value="vo2">Low-impact VO₂ (bike, pool)</option><option value="str">Strength</option><option value="rec">Recovery / mobility</option></select></label>
+    <label>Minutes<input type="number" id="sMin" min="5" max="300" value="90"></label>
+    <label>Effort 1–10 (RPE)<input type="number" id="sRpe" min="1" max="10" value="6"></label>
+    <label>Jumps (if counted)<input type="number" id="sJ" min="0" max="600" placeholder="optional"></label>
+    <label>Soreness 1–5<input type="number" id="sSore" min="1" max="5" value="2"></label>
+    <label>Sleep hours<input type="number" id="sSleep" min="0" max="14" step="0.5" value="8"></label>
+    <label>Avg heart rate<input type="number" id="sHr" min="40" max="220" placeholder="from watch"></label>
+    <button class="pri" type="submit">Save session</button>
+  </form>
+  <p class="note" id="sWarn" aria-live="polite"></p></div>
+  <div><h2>Athletes</h2>
+  <form class="bar" id="aForm"><input id="aName" placeholder="Name" style="max-width:220px" required><select id="aPos" style="max-width:180px"><option>Outside</option><option>Middle</option><option>Opposite</option><option>Setter</option><option>Libero</option></select><button type="submit">Add athlete</button></form></div>
+  <div><h2>Recent sessions</h2><div class="scroll"><table class="stack" id="sTable"><thead><tr><th>Date</th><th>Athlete</th><th>Session</th><th class="n">Min</th><th class="n">RPE</th><th class="n">Load</th><th class="n">Jumps</th><th></th></tr></thead><tbody></tbody></table></div></div>
+  <p class="note" id="saveNote"></p>
+</section>
+
+</div></main>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const TODAY=iso(new Date());
+const diff=(a,b)=>Math.round((parse(a)-parse(b))/864e5);
+const fmt=s=>parse(s).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+const TYPES={spike:'Spiking & blocking',scrim:'Scrimmage',tech:'Technique',vo2:'Low-impact VO₂',str:'Strength',rec:'Recovery',match:'Match'};
+const IMPACT={spike:1,scrim:1,match:1,tech:.5,str:.4,vo2:.15,rec:0};
+
+/* ---------- state ---------- */
+let S={athletes:[],sessions:[],events:[],clips:[],sample:true};
+function sample(){
+  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const names=[['Maya R.','Outside'],['Jordan T.','Middle'],['Ava L.','Setter'],['Sofia K.','Opposite'],['Riley P.','Libero'],['Nia B.','Middle']];
+  const athletes=names.map(([n,p],i)=>({id:'a'+i,name:n,pos:p}));
+  const sessions=[];
+  for(let d=-27;d<=0;d++){
+    const day=addD(new Date(),d), dow=day.getDay();
+    if(dow===0)continue;
+    const type=dow===3?'vo2':dow===6?'scrim':dow===5?'tech':'spike';
+    athletes.forEach((a,i)=>{
+      let rpe=Math.round(5+rnd()*3), min=type==='vo2'?45:90;
+      if(d>-7&&(i===0||i===3)&&type!=='vo2'){rpe=Math.min(10,rpe+2);min+=30}
+      const jumps=IMPACT[type]>=.5?Math.round((a.pos==='Libero'?10:a.pos==='Middle'?110:80)*(0.7+rnd()*.6)*IMPACT[type]):0;
+      sessions.push({id:'s'+d+i,ath:a.id,date:iso(day),type,min,rpe,jumps,sore:i===0&&d>-3?4:Math.round(1+rnd()*2),sleep:i===3&&d>-2?6:7+Math.round(rnd()*2)})
+    })
+  }
+  const clips=[{ath:'a0',date:iso(addD(new Date(),-1)),drill:'Spiking approach',jumps:14,first:52,last:43,drop:17},{ath:'a1',date:iso(addD(new Date(),-1)),drill:'Blocking footwork',jumps:18,first:44,last:42,drop:5}];
+  const events=[{id:'e1',date:iso(addD(new Date(),2)),name:'Conference match vs Eastside',n:1,type:'match'},{id:'e2',date:iso(addD(new Date(),9)),name:'Regional qualifier',n:4,type:'tourn'}];
+  return {athletes,sessions,events,clips,sample:true};
+}
+S=sample();
+let db=null,docRef=null,saveT=null,lastSaved='';
+try{const ls=localStorage.getItem('courtload');if(ls)S=JSON.parse(ls)}catch(e){}
+function save(){
+  const json=JSON.stringify(S);
+  try{localStorage.setItem('courtload',json)}catch(e){}
+  if(!docRef||json===lastSaved)return;
+  clearTimeout(saveT);saveT=setTimeout(async()=>{try{await docRef.set({json});lastSaved=json;$('#saveNote').textContent='Saved to your account.'}catch(e){$('#saveNote').textContent='Saved on this device only.'}},800);
+}
+
+/* ---------- load metrics ---------- */
+const load=s=>s.min*s.rpe;
+function metrics(a){
+  const ss=S.sessions.filter(s=>s.ath===a.id&&s.date<=TODAY);
+  const inWin=(n)=>ss.filter(s=>diff(TODAY,s.date)<n);
+  const acute=inWin(7).reduce((t,s)=>t+load(s),0);
+  const chronic=inWin(28).reduce((t,s)=>t+load(s),0)/4;
+  const acwr=chronic?acute/chronic:1;
+  const jumps7=inWin(7).reduce((t,s)=>t+(s.jumps||0),0);
+  const last=ss.sort((x,y)=>x.date<y.date?1:-1)[0]||{};
+  const clip=S.clips.filter(c=>c.ath===a.id).sort((x,y)=>x.date<y.date?1:-1)[0];
+  const yest=ss.filter(s=>diff(TODAY,s.date)===1).reduce((t,s)=>t+load(s),0);
+  let sc=100;const why=[];
+  if(acwr>1.5){sc-=30;why.push('load spike')}else if(acwr>1.3){sc-=15;why.push('load rising fast')}else if(acwr<.8){sc-=5}
+  if(clip&&diff(TODAY,clip.date)<=3){if(clip.drop>=15){sc-=25;why.push(`jump height −${clip.drop}%`)}else if(clip.drop>=8){sc-=12;why.push(`jump height −${clip.drop}%`)}}
+  if(last.sore>=2){sc-=(last.sore-1)*6;if(last.sore>=4)why.push('sore')}
+  if(last.sleep&&last.sleep<7){sc-=10;why.push('short sleep')}
+  if(yest>700){sc-=10;why.push('heavy yesterday')}
+  sc=Math.max(5,Math.min(100,Math.round(sc)));
+  const lvl=sc>=75?'g':sc>=55?'y':'r';
+  const nx=nextEvent(TODAY);
+  let call=lvl==='g'?'Cleared for full spiking and blocking.':lvl==='y'?'Cap jumps: half reps on spiking, short blocking sets.':'Stop spiking and blocking today. Low-impact VO₂ or recovery only.';
+  if(nx&&nx.d<=1&&lvl!=='r')call='Match tomorrow: activation and serve receive only.';
+  return {acute,chronic,acwr,jumps7,last,clip,sc,lvl,why,call};
+}
+
+/* ---------- planning ---------- */
+function nextEvent(day){let best=null;for(const e of S.events){const d=diff(e.date,day);if(d>=0&&(!best||d<best.d))best={...e,d}}return best}
+function prevEvent(day){let best=null;for(const e of S.events){const d=diff(day,e.date);if(d>0&&(!best||d<best.d))best={...e,d}}return best}
+const RANK={off:0,rec:1,low:2,mod:3,high:4,match:5};
+function planDay(day){
+  const today=S.events.find(e=>e.date===day);
+  if(today)return {lvl:'match',txt:today.name,cap:'—'};
+  const nx=nextEvent(day),pv=prevEvent(day);
+  const dow=parse(day).getDay();
+  let lvl='high',txt='Full spiking & blocking',cap='120 jumps';
+  if(nx&&nx.d===1){lvl='low';txt='Activation, serve receive, set plays at walk-through tempo';cap='≤30 jumps'}
+  else if(nx&&nx.d===2){lvl='mod';txt='Skill tempo, short spiking sets';cap='≤60 jumps'}
+  else if(nx&&nx.d===3&&nx.type==='tourn'){lvl='mod';txt='Last sharp session before the tournament';cap='≤80 jumps'}
+  if(pv&&pv.d===1){const big=pv.type==='tourn'||pv.n>1;if(big||RANK[lvl]>RANK.low){lvl=big?'rec':'low';txt=big?'Recovery: mobility, bike or pool':'Flush session, light technique';cap=big?'0 jumps':'≤30 jumps'}}
+  if(pv&&nx&&pv.d+nx.d<=3&&RANK[lvl]>RANK.mod){lvl='mod';txt='Between matches: keep it sharp, not heavy';cap='≤60 jumps'}
+  if(dow===0&&lvl!=='match')return {lvl:'off',txt:'Rest day',cap:'0'};
+  if(lvl==='high'&&dow===3){lvl='rec';txt='Low-impact VO₂ intervals (bike/rower)';cap='0 jumps'}
+  return {lvl,txt,cap};
+}
+function sessLvl(s){const l=load(s),imp=IMPACT[s.type];if(imp<=.15)return'rec';if(imp<1&&l<500)return'low';if(l>=650&&imp>=1)return'high';return'mod'}
+
+/* ---------- render ---------- */
+function header(){
+  const ms=S.athletes.map(a=>({a,m:metrics(a)}));
+  const red=ms.filter(x=>x.m.lvl==='r'),nx=nextEvent(TODAY);
+  const avg=ms.length?Math.round(ms.reduce((t,x)=>t+x.m.sc,0)/ms.length):0;
+  const when=nx?(nx.d===0?'today':nx.d===1?'tomorrow':`in ${nx.d} days`):'';
+  $('#finding').textContent=!S.athletes.length?'Court Load':red.length?`${red.length} of ${ms.length} athletes should skip spiking and blocking today`:`Squad is clear to train${nx?` — next match ${when}`:''}`;
+  $('#sub').textContent=nx?`Next: ${nx.name}, ${fmt(nx.date)} (${when}). Today's plan: ${planDay(TODAY).txt.toLowerCase()}.`:'Add your next matches under "Matches & plan" to get a countdown plan.';
+  const k=[[avg+'%','team readiness'],[red.length,'need recovery',red.length?'alert':''],[nx?nx.d+' d':'—','to next match'],[ms.reduce((t,x)=>t+x.m.jumps7,0),'team jumps, last 7 days']];
+  $('#kpis').innerHTML=k.map(([b,s,c])=>`<div class="kpi ${c||''}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+}
+function board(){
+  $('#board').innerHTML=S.athletes.length?S.athletes.map(a=>{const m=metrics(a);const col=m.lvl==='g'?'var(--ok)':m.lvl==='y'?'var(--warn)':'var(--bad)';
+    return `<div class="card ath"><div class="row"><h3>${esc(a.name)}</h3><span class="muted" style="font-size:14px">${esc(a.pos)}</span></div>
+    <div class="row"><span class="score">${m.sc}</span><span class="pill ${m.lvl}">${m.lvl==='g'?'Ready':m.lvl==='y'?'Caution':'Recover'}</span></div>
+    <div class="meter"><i style="width:${m.sc}%;background:${col}"></i></div>
+    <div class="call">${esc(m.call)}</div>
+    <div class="facts"><span>ACWR ${m.acwr.toFixed(2)}</span><span>${m.jumps7} jumps / 7 d</span>${m.clip?`<span>Last clip: ${m.clip.drop>0?'−':''}${Math.abs(m.clip.drop)}% jump height</span>`:''}</div>
+    ${m.why.length?`<div class="facts" style="color:var(--bad)">${esc(m.why.join(' · '))}</div>`:''}</div>`}).join(''):'<p class="muted">No athletes yet. Add them under "Log a session".</p>';
+  $('#sampleNote').classList.toggle('hide',!S.sample);
+}
+function athSelects(){
+  const o=S.athletes.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+  $('#vAth').innerHTML=o;$('#sAth').innerHTML='<option value="*">Whole team</option>'+o;
+}
+function events(){
+  const ev=[...S.events].sort((a,b)=>a.date<b.date?-1:1);
+  $('#evList').innerHTML=ev.length?`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Event</th><th class="n">Matches</th><th>Type</th><th></th></tr></thead><tbody>${ev.map(e=>`<tr><td>${esc(fmt(e.date))}</td><td>${esc(e.name)}</td><td class="n">${esc(e.n)}</td><td>${e.type==='tourn'?'Tournament':'Match'}</td><td><button data-del-ev="${esc(e.id)}">Remove</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No matches entered yet.</p>';
+  const days=[];for(let i=0;i<14;i++){const d=iso(addD(new Date(),i));const p=planDay(d);
+    const planned=S.sessions.filter(s=>s.date===d);const over=planned.find(s=>RANK[sessLvl(s)]>RANK[p.lvl==='off'?'rec':p.lvl]&&p.lvl!=='match');
+    days.push(`<div class="day ${p.lvl}"><b>${i===0?'Today':esc(parse(d).toLocaleDateString(undefined,{weekday:'short'}))}</b><span>${esc(parse(d).toLocaleDateString(undefined,{month:'short',day:'numeric'}))}</span><span>${esc(p.txt)}</span><span>${esc(p.cap)}</span>${over?`<span class="warn">Logged session is too intense</span>`:''}</div>`)}
+  $('#strip').innerHTML=days.join('');
+}
+function sessions(){
+  const rows=[...S.sessions].sort((a,b)=>a.date<b.date?1:-1).slice(0,40);
+  const nm=id=>S.athletes.find(a=>a.id===id)?.name||'—';
+  $('#sTable tbody').innerHTML=rows.map(s=>`<tr><td>${esc(fmt(s.date))}</td><td>${esc(nm(s.ath))}</td><td>${esc(TYPES[s.type])}</td><td class="n">${esc(s.min)}</td><td class="n">${esc(s.rpe)}</td><td class="n">${load(s)}</td><td class="n">${esc(s.jumps||'')}</td><td><button data-del-s="${esc(s.id)}">Delete</button></td></tr>`).join('');
+}
+function render(){header();board();athSelects();events();sessions();}
+
+/* ---------- tabs ---------- */
+function show(t){$$('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));$$('main section').forEach(s=>s.classList.toggle('hide',s.id!=='v-'+t));if(t==='video')drawJumps()}
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;show(b.dataset.t);history.replaceState(null,'','#'+b.dataset.t)});
+const h=location.hash.slice(1);if(['team','video','plan','log'].includes(h))show(h);
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['team','video','plan','log'].includes(h))show(h)});
+
+/* ---------- forms ---------- */
+$('#sDate').value=TODAY;$('#evDate').value=iso(addD(new Date(),7));
+$('#clearSample').addEventListener('click',()=>{S={athletes:[],sessions:[],events:[],clips:[],sample:false};save();render()});
+$('#aForm').addEventListener('submit',e=>{e.preventDefault();const n=$('#aName').value.trim();if(!n)return;S.athletes.push({id:'a'+Date.now(),name:n,pos:$('#aPos').value});$('#aName').value='';save();render()});
+$('#evForm').addEventListener('submit',e=>{e.preventDefault();const n=+$('#evN').value||1;S.events.push({id:'e'+Date.now(),date:$('#evDate').value,name:$('#evName').value.trim()||'Match',n,type:n>1?'tourn':$('#evType').value});$('#evName').value='';save();render()});
+$('#evList').addEventListener('click',e=>{const id=e.target.dataset?.delEv;if(!id)return;S.events=S.events.filter(x=>x.id!==id);save();render()});
+$('#sTable').addEventListener('click',e=>{const id=e.target.dataset?.delS;if(!id)return;S.sessions=S.sessions.filter(x=>x.id!==id);save();render()});
+$('#sForm').addEventListener('submit',e=>{e.preventDefault();
+  const who=$('#sAth').value==='*'?S.athletes.map(a=>a.id):[$('#sAth').value];
+  if(!who.length){$('#sWarn').textContent='Add an athlete first.';return}
+  const base={date:$('#sDate').value,type:$('#sType').value,min:+$('#sMin').value||60,rpe:+$('#sRpe').value||5,jumps:+$('#sJ').value||0,sore:+$('#sSore').value||2,sleep:+$('#sSleep').value||8,hr:+$('#sHr').value||null};
+  who.forEach((id,i)=>S.sessions.push({...base,id:'s'+Date.now()+i,ath:id}));
+  const p=planDay(base.date),lv=sessLvl(base);
+  $('#sWarn').textContent=p.lvl==='match'?'That date is a match day.':RANK[lv]>RANK[p.lvl==='off'?'rec':p.lvl]?`Heads up: this session is heavier than the plan for ${fmt(base.date)} (${p.txt.toLowerCase()}, ${p.cap}). Consider cutting spiking volume.`:'Saved. Fits the plan for that day.';
+  save();render()});
+
+/* ---------- video analysis ---------- */
+const vid=$('#vid'),ov=$('#ov'),octx=ov.getContext('2d');
+let pose=null,poseTried=false,clip=null,keyframes=[];
+async function getPose(){
+  if(poseTried)return pose;poseTried=true;
+  try{
+    $('#vstatus').textContent='Loading body-tracking model (about 15 MB, first time only)…';
+    const m=await import(new URL('mp/vision_bundle.mjs',location.href).href);
+    const fs=await m.FilesetResolver.forVisionTasks(new URL('mp/wasm',location.href).href);
+    const b64=await (await fetch(new URL('mp/pose.b64.txt',location.href).href)).text();const bin=Uint8Array.from(atob(b64.trim()),c=>c.charCodeAt(0));
+    pose=await m.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetBuffer:bin,delegate:'CPU'},runningMode:'VIDEO',numPoses:1});
+  }catch(e){pose=null;console.warn(e)}
+  return pose;
+}
+const seek=t=>new Promise(r=>{const f=()=>{vid.removeEventListener('seeked',f);r()};vid.addEventListener('seeked',f);vid.currentTime=t});
+function grab(){const c=document.createElement('canvas');const w=480,h=Math.round(480*vid.videoHeight/vid.videoWidth)||270;c.width=w;c.height=h;c.getContext('2d').drawImage(vid,0,0,w,h);return new Promise(r=>c.toBlob(r,'image/jpeg',.8))}
+function drawPose(lm){octx.clearRect(0,0,ov.width,ov.height);if(!lm)return;
+  const bw=ov.width,bh=ov.height,vr=vid.videoWidth/vid.videoHeight,cr=bw/bh;let w=bw,hh=bh,ox=0,oy=0;if(vr>cr){hh=bw/vr;oy=(bh-hh)/2}else{w=bh*vr;ox=(bw-w)/2}
+  const P=i=>[ox+lm[i].x*w,oy+lm[i].y*hh];octx.strokeStyle='#ff7a1a';octx.lineWidth=3;
+  [[11,12],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[11,13],[13,15],[12,14],[14,16]].forEach(([a,b])=>{const [x1,y1]=P(a),[x2,y2]=P(b);octx.beginPath();octx.moveTo(x1,y1);octx.lineTo(x2,y2);octx.stroke()})}
+async function analyze(file){
+  $('#drop').classList.add('hide');$('#stage').classList.remove('hide');$('#prog').classList.remove('hide');
+  $('#saveClip').disabled=$('#askClip').disabled=true;$('#clipAI').classList.add('hide');
+  vid.src=URL.createObjectURL(file);
+  await new Promise((r,j)=>{vid.onloadeddata=r;vid.onerror=()=>j(new Error('This video format could not be read. Try MP4.'))});
+  ov.width=ov.clientWidth*devicePixelRatio;ov.height=ov.clientHeight*devicePixelRatio;
+  const lm=await getPose();
+  const dur=Math.min(vid.duration||0,120),fps=lm?15:10,N=Math.floor(dur*fps);
+  const rows=[];let prev=null;const sm=document.createElement('canvas');sm.width=64;sm.height=36;const sx=sm.getContext('2d',{willReadFrequently:true});
+  $('#vstatus').textContent=lm?'Tracking body…':'Body tracking unavailable here, measuring motion instead…';
+  for(let i=0;i<N;i++){
+    const t=i/fps;await seek(t);
+    if(lm){const r=lm.detectForVideo(vid,Math.round(t*1000));const p=r.landmarks?.[0];drawPose(p);
+      if(p){const hipY=(p[23].y+p[24].y)/2,ank=(p[27].y+p[28].y)/2,sh=(p[11].y+p[12].y)/2;rows.push({t,hipY,ank,body:Math.abs(ank-sh)||.4,dx:p[27].x-p[28].x})}else rows.push({t,miss:1})}
+    else{sx.drawImage(vid,0,0,64,36);const d=sx.getImageData(0,0,64,36).data;let e=0,cy=0;if(prev){for(let k=0;k<d.length;k+=4){const v=Math.abs(d[k]-prev[k]);if(v>25){e++;cy+=(k/4/64|0)}}}rows.push({t,energy:e,cy:e?cy/e/36:null});prev=d.slice()}
+    if(i%5===0)$('#prog i').style.width=(i/N*100)+'%';
+  }
+  $('#prog i').style.width='100%';
+  clip=lm?jumpsFromPose(rows,fps):motionOnly(rows,fps);
+  keyframes=[];for(const t of (clip.peaks||[]).slice(0,2).concat((clip.peaks||[]).slice(-2))){await seek(t);keyframes.push(await grab())}
+  if(!keyframes.length){for(const f of [.2,.5,.8]){await seek(dur*f);keyframes.push(await grab())}}
+  drawPose(null);vid.currentTime=0;vid.controls=true;
+  $('#vstatus').textContent=lm?`Tracked ${rows.filter(r=>!r.miss).length} of ${rows.length} frames.`:'Measured motion intensity. Jump heights need body tracking, which this viewer blocked.';
+  showClip();
+}
+function median(a){const s=[...a].sort((x,y)=>x-y);return s[s.length>>1]??0}
+function jumpsFromPose(rows,fps){
+  const ok=rows.filter(r=>!r.miss);if(ok.length<fps)return{jumps:[],steps:0,pose:true};
+  const body=median(ok.map(r=>r.body)),ground=median(ok.map(r=>r.ank));
+  const jumps=[];let start=null;
+  ok.forEach((r,i)=>{const up=(ground-r.ank)/body>0.07;if(up&&start===null)start=i;if(!up&&start!==null){const len=i-start;if(len>=2&&len<=fps*1.1){const seg=ok.slice(start,i);const top=seg.reduce((a,b)=>b.hipY<a.hipY?b:a);const ft=(seg[seg.length-1].t-seg[0].t)+1/fps;jumps.push({t:top.t,h:Math.round(9.81*ft*ft/8*100)})}start=null}});
+  let steps=0,sg=0;ok.forEach(r=>{const s=r.dx>.02?1:r.dx<-.02?-1:0;if(s&&s!==sg){if(sg)steps++;sg=s}});
+  return finish({jumps,steps,pose:true});
+}
+function motionOnly(rows,fps){
+  const e=rows.map(r=>r.energy),m=median(e)||1;const bursts=[];let on=false;
+  rows.forEach(r=>{if(r.energy>m*3&&!on){on=true;bursts.push({t:r.t,h:Math.round(r.energy/m*10)})}if(r.energy<m*1.5)on=false});
+  return finish({jumps:bursts,steps:null,pose:false});
+}
+function finish(c){
+  const hs=c.jumps.map(j=>j.h),k=Math.max(1,Math.min(3,Math.floor(hs.length/3)));
+  const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+  c.first=Math.round(avg(hs.slice(0,k)));c.last=Math.round(avg(hs.slice(-k)));
+  c.drop=hs.length>=4&&c.first?Math.round((c.first-c.last)/c.first*100):0;
+  c.peaks=c.jumps.map(j=>j.t);return c;
+}
+function showClip(){
+  const c=clip;const u=c.pose?' cm':'';
+  const k=[[c.jumps.length,c.pose?'jumps':'explosive efforts'],[c.steps??'—','steps'],[c.first?c.first+u:'—',c.pose?'early jump height':'early intensity'],[c.drop?(c.drop>0?'−':'+')+Math.abs(c.drop)+'%':'—',c.drop>=15?'fatigue: stop jumping':c.drop>=8?'fatigue building':'height drop',c.drop>=15?'alert':'']];
+  $('#vk').innerHTML=k.map(([b,s,cl])=>`<div class="kpi ${cl||''}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  $('#saveClip').disabled=!S.athletes.length;$('#askClip').disabled=false;drawJumps();
+}
+const jsvg=$('#jchart');
+function drawJumps(){
+  const W=jsvg.clientWidth,H=jsvg.clientHeight;if(!W)return;
+  const js=clip?.jumps||[];if(!js.length){jsvg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="currentColor" opacity=".6" font-size="14">Jump heights appear here after a clip is analysed</text>`;return}
+  const L=40,R=12,T=24,B=28,mx=Math.max(...js.map(j=>j.h))*1.15,bw=(W-L-R)/js.length;
+  const y=v=>T+(H-T-B)*(1-v/mx);
+  let s=`<text x="${L}" y="16" font-size="13" fill="currentColor" opacity=".7">${clip.pose?'Jump height (cm), in order':'Effort intensity, in order'}</text>`;
+  [0,.5,1].forEach(f=>{const v=Math.round(mx*f/1.15);s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".12"/>${W>520||f!==.5?`<text x="${L-6}" y="${y(v)+4}" font-size="12" text-anchor="end" fill="currentColor" opacity=".6">${v}</text>`:''}`});
+  js.forEach((j,i)=>{const last=i>=js.length-3&&clip.drop>=8;s+=`<rect x="${L+i*bw+bw*.15}" y="${y(j.h)}" width="${bw*.7}" height="${H-B-y(j.h)}" rx="3" fill="${last?'#ff7a1a':'#4fb3e8'}"/>`});
+  s+=`<text x="${L}" y="${H-8}" font-size="12" fill="currentColor" opacity=".6">first</text><text x="${W-R}" y="${H-8}" font-size="12" text-anchor="end" fill="currentColor" opacity=".6">last</text>`;
+  jsvg.innerHTML=s;
+}
+const jro=new ResizeObserver(drawJumps);jro.observe(jsvg);
+$('#file').addEventListener('change',e=>{const f=e.target.files[0];if(f)analyze(f).catch(err=>{$('#vstatus').textContent=err.message})});
+$('#drop').addEventListener('dragover',e=>e.preventDefault());
+$('#drop').addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f&&f.type.startsWith('video'))analyze(f).catch(err=>{$('#vstatus').textContent=err.message})});
+$('#saveClip').addEventListener('click',()=>{if(!clip)return;S.clips.push({ath:$('#vAth').value,date:TODAY,drill:$('#vDrill').value,jumps:clip.jumps.length,first:clip.first,last:clip.last,drop:clip.drop});save();render();$('#vstatus').textContent='Saved. The readiness board now uses this clip.'});
+
+/* ---------- Claude ---------- */
+let sampleFn=null;
+function teamSummary(){
+  return S.athletes.map(a=>{const m=metrics(a);return `${a.name} (${a.pos}): readiness ${m.sc}/100, ACWR ${m.acwr.toFixed(2)}, 7-day jumps ${m.jumps7}, last soreness ${m.last.sore??'?'}/5, sleep ${m.last.sleep??'?'} h${m.clip?`, last clip jump-height change −${m.clip.drop}%`:''}${m.why.length?`, flags: ${m.why.join(', ')}`:''}`}).join('\n');
+}
+async function ask(box,btn,prompt,opts={}){
+  if(!sampleFn){box.classList.remove('hide');box.textContent='Claude is not available in this view.';return}
+  btn.disabled=true;box.classList.remove('hide');box.textContent='Thinking…';
+  try{const r=await sampleFn(prompt,{...opts,onText:({text})=>{box.textContent=text}});box.textContent=r.text}
+  catch(e){box.textContent=e.code==='rate_limited'?'Claude is busy. Try again in a minute.':e.code==='not_granted'?'Claude access was not allowed for this page.':'Could not reach Claude: '+(e.message||e.code)}
+  btn.disabled=false;
+}
+$('#askPlan').addEventListener('click',()=>{
+  const cal=[];for(let i=0;i<14;i++){const d=iso(addD(new Date(),i)),p=planDay(d);cal.push(`${fmt(d)}: ${p.lvl.toUpperCase()} — ${p.txt} (${p.cap})`)}
+  const ev=S.events.map(e=>`${fmt(e.date)}: ${e.name}, ${e.n} match(es), ${e.type==='tourn'?'tournament':'single match'}`).join('\n')||'none entered';
+  ask($('#planAI'),$('#askPlan'),`You are an experienced volleyball strength & conditioning coach. Write a practice plan for the next 7 days for a volleyball team.
+Goal: players arrive at every match fresh enough to last the whole match and every match of a tournament day. Avoid heavy spiking/blocking volume within 48 hours of a match. Use low-impact VO2 work (bike, rower, pool) to keep fitness without jump load. Call out athletes who should be held back.
+
+Upcoming matches:\n${ev}
+
+Rule-based intensity calendar already computed (keep to it unless you explain why):\n${cal.join('\n')}
+
+Athletes today:\n${teamSummary()}
+
+Format: one short line of overall strategy, then for each day: day/date, intensity, 60-120 min practice outline with drills, jump cap, and any individual modifications by name. End with 3 warning signs the coach should watch for. Plain text, no tables, under 450 words.`,{modelTier:'default'})});
+$('#askClip').addEventListener('click',async()=>{
+  const a=S.athletes.find(x=>x.id===$('#vAth').value);const c=clip;if(!c)return;
+  let imgs=[];try{const l=await sampleFn?.limits?.();if(l?.images)imgs=keyframes.filter(Boolean)}catch(e){}
+  ask($('#clipAI'),$('#askClip'),`You are a volleyball performance coach reviewing a drill clip for fatigue and recovery decisions.
+Athlete: ${a?`${a.name}, ${a.pos}`:'unknown'}. Drill: ${$('#vDrill').value}.
+Measurements: ${c.pose?`${c.jumps.length} jumps; heights in order (cm, from flight time): ${c.jumps.map(j=>j.h).join(', ')||'none'}; early avg ${c.first} cm, late avg ${c.last} cm, change −${c.drop}%; ${c.steps} steps.`:`${c.jumps.length} explosive efforts by motion intensity; early ${c.first}, late ${c.last}, change −${c.drop}%.`}
+${a?'Training context: '+teamSummary().split('\n').find(l=>l.startsWith(a.name)):''}
+${imgs.length?`Attached are ${imgs.length} frames (first jumps then last jumps). Compare them for fatigue signs: landing knee angle and valgus, trunk lean, arm swing, approach speed.`:''}
+Give: 1) effort and fatigue verdict in one line, 2) what you see in technique, 3) whether to stop spiking/blocking now, 4) what the next practice should be (high, moderate, low impact, or VO2/recovery). Under 220 words. Note that camera-based estimates are approximate.`,imgs.length?{images:imgs}:{})});
+
+/* ---------- boot ---------- */
+render();
+(async()=>{
+  try{const s=await claude.use('sample');if(s){sampleFn=s}else{$('#askPlan').disabled=true;$('#planNote').textContent='Claude is not available in this view.';$('#askClip').classList.add('hide')}}catch(e){}
+  try{db=await claude.use('db');const user=await claude.use('user');
+    if(db&&user){const id=await user.id();docRef=db.collection('data/users/'+id).doc('state');
+      const r=await Promise.race([docRef.get(),new Promise(res=>setTimeout(()=>res('timeout'),10000))]);
+      const v=r&&typeof r.data==='function'?r.data():r;
+      if(v&&v.json){S=JSON.parse(v.json);lastSaved=v.json;render();$('#saveNote').textContent='Loaded from your account.'}
+      else if(r!=='timeout')save();}
+  }catch(e){$('#saveNote').textContent='Saving on this device only.'}
+})();
+}
+</script>
+</body>
+</html>
