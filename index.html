@@ -63,6 +63,8 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 .note{font-size:13px;color:var(--sub)}
 .muted{color:var(--sub)}
 .hide{display:none!important}
+.chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px}.chk input{width:auto;min-height:0;margin:0}
+.fat{border-left:6px solid var(--ok);padding:10px 14px;border-radius:0 12px 12px 0;background:var(--card)}.fat b{display:block;font:700 22px/1.2 Outfit,sans-serif}.fat.y{border-color:var(--warn)}.fat.r{border-color:var(--bad)}
 .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}
 .sec{display:grid;gap:22px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -102,6 +104,7 @@ pre,.scroll{overflow-x:auto}
         <b>Record or pick a video</b>
         <span class="muted">or</span>
         <div class="bar" style="justify-content:center"><label class="btn" style="color:var(--ink);position:relative">Record video<input id="rec" type="file" accept="video/*" capture="environment" class="vh"></label><label class="btn" style="color:var(--ink);position:relative">Choose a video<input id="file" type="file" accept="video/*" class="vh"></label></div>
+        <label class="chk"><input type="checkbox" id="detail"> Detailed analysis (slower): every frame, stronger tracking model, slow-motion review</label>
         <span class="note">Tip: phone on a tripod, whole body in frame, camera at hip height.</span>
         <div id="tabBox" class="hide" style="display:grid;gap:6px;place-items:center"><button id="tabBtn" type="button">Analyze a browser tab</button><span class="note">On a computer (Chrome or Edge): play a YouTube replay or live stream in another tab, then pick that tab. Best on close shots of one player at normal speed. Wide match broadcasts with many players track poorly.</span></div>
       </div>
@@ -109,6 +112,7 @@ pre,.scroll{overflow-x:auto}
       <div class="prog hide" id="prog"><i></i></div>
       <button id="tabStop" class="pri hide" type="button">Stop and show results</button>
       <button id="pickGo" class="hide" type="button">Start</button>
+      <div id="review" class="sec hide" style="gap:8px"><div class="bar"><button id="rvBack" type="button" aria-label="Back one frame">◀ Frame</button><button id="rvPlay" class="pri" type="button">Play</button><button id="rvFwd" type="button" aria-label="Forward one frame">Frame ▶</button><label class="chk">Speed<select id="rvSpeed" style="width:auto"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option></select></label><span class="note" id="rvTime"></span></div><div class="bar" id="rvJumps"></div></div>
       <div class="note" id="vstatus" aria-live="polite"></div>
     </div>
     <div class="sec" style="gap:12px">
@@ -117,7 +121,8 @@ pre,.scroll{overflow-x:auto}
         <label>Drill<select id="vDrill"><option>Spiking approach</option><option>Blocking footwork</option><option>Serve receive</option><option>Scrimmage</option><option>Jump testing</option></select></label>
       </div>
       <div class="kpis" id="vk" style="margin:0"></div>
-      <div class="fig card" style="min-height:220px;padding:0"><svg id="jchart"></svg></div>
+      <div id="fatigue" class="fat hide"></div>
+      <div class="fig card" style="min-height:240px;padding:0"><svg id="jchart"></svg></div>
       <div class="bar"><button class="pri" id="saveClip" disabled>Save to athlete</button><button id="askClip" disabled>Ask Claude about form &amp; fatigue</button></div>
       <div class="ai hide" id="clipAI"></div>
     </div>
@@ -330,16 +335,17 @@ $('#sForm').addEventListener('submit',e=>{e.preventDefault();
 /* ---------- video analysis ---------- */
 const vid=$('#vid'),ov=$('#ov'),octx=ov.getContext('2d');
 let pose=null,poseTried=false,clip=null,keyframes=[];
-async function getPose(){
-  if(poseTried)return pose;poseTried=true;
+const poseCache={};let visionMod=null,visionFs=null;
+const FULL_MODEL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
+async function getPose(kind='lite'){
+  if(kind in poseCache)return poseCache[kind];
   try{
-    $('#vstatus').textContent='Loading body-tracking model (about 15 MB, first time only)…';
-    const m=await import(new URL('mp/vision_bundle.mjs',location.href).href);
-    const fs=await m.FilesetResolver.forVisionTasks(new URL('mp/wasm',location.href).href);
-    const b64=await (await fetch(new URL('mp/pose.b64.txt',location.href).href)).text();const bin=Uint8Array.from(atob(b64.trim()),c=>c.charCodeAt(0));
-    pose=await m.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetBuffer:bin,delegate:'CPU'},runningMode:'VIDEO',numPoses:6,minPoseDetectionConfidence:.4,minTrackingConfidence:.4});
-  }catch(e){pose=null;console.warn(e)}
-  return pose;
+    $('#vstatus').textContent=kind==='full'?'Loading the detailed tracking model (about 9 MB, first time only)…':'Loading body-tracking model (about 15 MB, first time only)…';
+    if(!visionMod){visionMod=await import(new URL('mp/vision_bundle.mjs',location.href).href);visionFs=await visionMod.FilesetResolver.forVisionTasks(new URL('mp/wasm',location.href).href)}
+    let base;if(kind==='full')base={modelAssetPath:FULL_MODEL,delegate:'CPU'};else{const b64=await (await fetch(new URL('mp/pose.b64.txt',location.href).href)).text();base={modelAssetBuffer:Uint8Array.from(atob(b64.trim()),c=>c.charCodeAt(0)),delegate:'CPU'}}
+    poseCache[kind]=await visionMod.PoseLandmarker.createFromOptions(visionFs,{baseOptions:base,runningMode:'VIDEO',numPoses:6,minPoseDetectionConfidence:.4,minTrackingConfidence:.4});
+  }catch(e){console.warn(e);if(kind==='full'){$('#vstatus').textContent='Detailed model could not load, using the standard one.';poseCache.full=await getPose('lite')}else poseCache[kind]=null}
+  return poseCache[kind];
 }
 const seek=t=>new Promise(r=>{const f=()=>{clearTimeout(to);vid.removeEventListener('seeked',f);r()};const to=setTimeout(f,3000);vid.addEventListener('seeked',f);vid.currentTime=t});
 function grab(){const c=document.createElement('canvas');const w=480,h=Math.round(480*vid.videoHeight/vid.videoWidth)||270;c.width=w;c.height=h;c.getContext('2d').drawImage(vid,0,0,w,h);return new Promise(r=>c.toBlob(r,'image/jpeg',.8))}
@@ -377,11 +383,12 @@ async function analyze(file){
   await new Promise((r,j)=>{const to=setTimeout(()=>j(new Error('This video could not be opened in the browser. Try a shorter clip, or record with your camera\'s standard (not high-efficiency/HEVC) video setting.')),20000);vid.onloadeddata=()=>{clearTimeout(to);r()};vid.onerror=()=>{clearTimeout(to);j(new Error('This video format could not be read. Try an MP4 recorded with your camera\'s standard video setting.'))}});
   if(!isFinite(vid.duration)||!vid.duration)throw new Error('Could not read the length of this video. Try another clip.');
   ov.width=ov.clientWidth*devicePixelRatio;ov.height=ov.clientHeight*devicePixelRatio;
-  const lm=await getPose();
-  const dur=Math.min(vid.duration||0,120),fps=lm?15:10,N=Math.floor(dur*fps);
+  const detail=$('#detail').checked;$('#review').classList.add('hide');vid.pause();
+  const lm=await getPose(detail?'full':'lite');
+  const dur=Math.min(vid.duration||0,120),fps=lm?(detail?30:15):10,N=Math.floor(dur*fps);
   const rows=[];let prev=null;const sm=document.createElement('canvas');sm.width=64;sm.height=36;const sx=sm.getContext('2d',{willReadFrequently:true});
   if(!lm)$('#vstatus').textContent='Body tracking unavailable here, measuring motion instead…';
-  const ctx={prev:null,sx};trk.target=null;trk.poses=[];
+  const ctx={prev:null,sx,frames:[]};trk.target=null;trk.poses=[];
   if(lm){await seek(0);const r0=lm.detectForVideo(vid,0);trk.poses=r0.landmarks||[];drawPoses(trk.poses,null);
     if(trk.poses.length>1)await waitTap('Tap the player you want to track, then analysis starts. Or press Start to follow the most visible player.','Start');
     else $('#vstatus').textContent='Tracking body…';}
@@ -391,18 +398,19 @@ async function analyze(file){
     rows.push(sampleRow(lm,t,Math.round(t*1000)+1,ctx));
     if(lm&&!autoOk&&trk.target&&trk.lostFor===Math.round(fps)){const mm=Math.floor(t/60),ss=String(Math.floor(t%60)).padStart(2,'0');
       await waitTap(`Lost the player at ${mm}:${ss}. Tap them in the video to keep following, or press Keep going.`,'Keep going');if(trk.lostFor){autoOk=true;trk.target=null}$('#vstatus').textContent='Tracking body…'}
-    if(i%5===0)$('#prog i').style.width=(i/N*100)+'%';
+    if(i%5===0){$('#prog i').style.width=(i/N*100)+'%';if(detail&&lm)$('#vstatus').textContent=`Detailed analysis: frame ${i} of ${N}…`}
   }
   $('#prog i').style.width='100%';
   clip=lm?jumpsFromPose(rows,fps):motionOnly(rows,fps);
   keyframes=[];for(const t of (clip.peaks||[]).slice(0,2).concat((clip.peaks||[]).slice(-2))){await seek(t);keyframes.push(await grab())}
   if(!keyframes.length){for(const f of [.2,.5,.8]){await seek(dur*f);keyframes.push(await grab())}}
-  drawPose(null);trk.poses=[];vid.currentTime=0;vid.controls=true;
+  drawPose(null);trk.poses=[];vid.currentTime=0;vid.controls=false;
+  if(lm)setupReview(ctx.frames,fps);
   $('#vstatus').textContent=lm?`Tracked ${rows.filter(r=>!r.miss).length} of ${rows.length} frames.${rows.filter(r=>!r.miss).length<rows.length*.3?' Couldn\'t find a person in most frames. Film one player side-on with their whole body in view.':''}`:'Measured motion intensity. Jump heights need body tracking, which this viewer blocked.';
   showClip();
 }
 function sampleRow(lm,t,ts,ctx){
-  if(lm){const r=lm.detectForVideo(vid,ts);const all=r.landmarks||[];const p=follow(all,frameColours());drawPoses(all,trk.sel);
+  if(lm){const r=lm.detectForVideo(vid,ts);const all=r.landmarks||[];const p=follow(all,frameColours());drawPoses(all,trk.sel);if(ctx.frames)ctx.frames.push({t,all:all.map(q=>q.map(k=>({x:k.x,y:k.y}))),sel:trk.sel});
     if(p){const hipY=(p[23].y+p[24].y)/2,ank=(p[27].y+p[28].y)/2,sh=(p[11].y+p[12].y)/2;return{t,hipY,ank,body:Math.abs(ank-sh)||.4,dx:p[27].x-p[28].x}}return{t,miss:1}}
   ctx.sx.drawImage(vid,0,0,64,36);const d=ctx.sx.getImageData(0,0,64,36).data;let e=0,cy=0;if(ctx.prev){for(let k=0;k<d.length;k+=4){const v=Math.abs(d[k]-ctx.prev[k]);if(v>25){e++;cy+=(k/4/64|0)}}}ctx.prev=d.slice();return{t,energy:e,cy:e?cy/e/36:null};
 }
@@ -415,11 +423,11 @@ async function analyzeTab(){
   let stream;try{stream=await navigator.mediaDevices.getDisplayMedia(opts)}catch(e){$('#vstatus').textContent='No tab was shared.';return}
   $('#drop').classList.add('hide');$('#stage').classList.remove('hide');$('#prog').classList.remove('hide');$('#tabStop').classList.remove('hide');
   $('#saveClip').disabled=$('#askClip').disabled=true;$('#clipAI').classList.add('hide');$('#prog i').style.width='0';
-  vid.controls=false;vid.removeAttribute('src');vid.srcObject=stream;await vid.play().catch(()=>{});
+  $('#review').classList.add('hide');vid.controls=false;vid.removeAttribute('src');vid.srcObject=stream;await vid.play().catch(()=>{});
   ov.width=ov.clientWidth*devicePixelRatio;ov.height=ov.clientHeight*devicePixelRatio;
   const lm=await getPose();
   const ctx={prev:null,sx:(()=>{const c=document.createElement('canvas');c.width=64;c.height=36;return c.getContext('2d',{willReadFrequently:true})})()};
-  trk.target=null;trk.poses=[];
+  trk.target=null;trk.poses=[];rv.frames=[];
   const rows=[],MAX=120,t0=performance.now();let lastTs=0,lastGrab=-99,hiddenWarned=false;keyframes=[];
   $('#vstatus').textContent=(lm?'Tracking':'Measuring motion in')+' the shared tab. Tap a player in the video to follow them (otherwise it follows the most visible one). Keep this page visible, then press Stop. Stops by itself after 2 minutes.';
   await new Promise(done=>{
@@ -446,9 +454,14 @@ $('#tabStop').addEventListener('click',()=>tabStop&&tabStop());
 function median(a){const s=[...a].sort((x,y)=>x-y);return s[s.length>>1]??0}
 function jumpsFromPose(rows,fps){
   const ok=rows.filter(r=>!r.miss);if(ok.length<fps)return{jumps:[],steps:0,pose:true};
-  const body=median(ok.map(r=>r.body)),ground=median(ok.map(r=>r.ank));
+  const body=median(ok.map(r=>r.body)),ground=median(ok.map(r=>r.ank)),TH=.07;
+  const lift=r=>(ground-r.ank)/body;
+  // time the ankle crosses the lift threshold, interpolated between frames
+  const cross=(a,b)=>{const la=lift(a),lb=lift(b);const f=lb===la?.5:Math.min(1,Math.max(0,(TH-la)/(lb-la)));return a.t+(b.t-a.t)*f};
   const jumps=[];let start=null;
-  ok.forEach((r,i)=>{const up=(ground-r.ank)/body>0.07;if(up&&start===null)start=i;if(!up&&start!==null){const len=i-start;if(len>=2&&len<=fps*1.1){const seg=ok.slice(start,i);const top=seg.reduce((a,b)=>b.hipY<a.hipY?b:a);const ft=(seg[seg.length-1].t-seg[0].t)+1/fps;jumps.push({t:top.t,h:Math.round(9.81*ft*ft/8*100)})}start=null}});
+  ok.forEach((r,i)=>{const up=lift(r)>TH;if(up&&start===null)start=i;if(!up&&start!==null){const len=i-start;if(len>=2&&len<=fps*1.1){const seg=ok.slice(start,i);const top=seg.reduce((a,b)=>b.hipY<a.hipY?b:a);
+    const t0=start>0?cross(ok[start-1],ok[start]):ok[start].t-.5/fps,t1=cross(ok[i-1],ok[i]);const ft=Math.max(t1-t0,1/fps);
+    jumps.push({t:top.t,t0,h:Math.round(9.81*ft*ft/8*100)})}start=null}});
   let steps=0,sg=0;ok.forEach(r=>{const s=r.dx>.02?1:r.dx<-.02?-1:0;if(s&&s!==sg){if(sg)steps++;sg=s}});
   return finish({jumps,steps,pose:true});
 }
@@ -460,28 +473,50 @@ function motionOnly(rows,fps){
 function finish(c){
   const hs=c.jumps.map(j=>j.h),k=Math.max(1,Math.min(3,Math.floor(hs.length/3)));
   const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
-  c.first=Math.round(avg(hs.slice(0,k)));c.last=Math.round(avg(hs.slice(-k)));
+  c.k=k;c.first=Math.round(avg(hs.slice(0,k)));c.last=Math.round(avg(hs.slice(-k)));
   c.drop=hs.length>=4&&c.first?Math.round((c.first-c.last)/c.first*100):0;
+  const n=hs.length;if(n>=3){const mx=(n-1)/2,my=avg(hs);let sxy=0,sxx=0;hs.forEach((h,i)=>{sxy+=(i-mx)*(h-my);sxx+=(i-mx)*(i-mx)});c.slope=sxy/sxx;c.icpt=my-c.slope*mx}
   c.peaks=c.jumps.map(j=>j.t);return c;
 }
 function showClip(){
   const c=clip;const u=c.pose?' cm':'';
   const k=[[c.jumps.length,c.pose?'jumps':'explosive efforts'],[c.steps??'—','steps'],[c.first?c.first+u:'—',c.pose?'early jump height':'early intensity'],[c.drop?(c.drop>0?'−':'+')+Math.abs(c.drop)+'%':'—',c.drop>=15?'fatigue: stop jumping':c.drop>=8?'fatigue building':'height drop',c.drop>=15?'alert':'']];
   $('#vk').innerHTML=k.map(([b,s,cl])=>`<div class="kpi ${cl||''}"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
-  $('#saveClip').disabled=!S.athletes.length;$('#askClip').disabled=false;drawJumps();
+  fatigueNote(c);$('#saveClip').disabled=!S.athletes.length;$('#askClip').disabled=false;drawJumps();
 }
+function fatigueNote(c){const el=$('#fatigue');if(!c.pose||c.jumps.length<4){el.classList.toggle('hide',!c.pose);if(c.pose)el.className='fat',el.innerHTML=`<b>${c.jumps.length?'Too few jumps to judge fatigue':'No jumps found'}</b><span class="muted">Fatigue needs at least 4 jumps in the clip.</span>`;return}
+  const d=c.drop,lv=d>=15?'r':d>=8?'y':'g';el.className='fat '+(lv==='g'?'':lv);
+  el.innerHTML=`<b>${d>0?`Jump height down ${d}%`:d<0?`Jump height up ${-d}%`:'Jump height steady'}</b><span>From ${c.first} cm on the first jumps to ${c.last} cm on the last. ${lv==='r'?'Clear fatigue: stop spiking and blocking for this player today.':lv==='y'?'Fatigue building: cut jump volume for the rest of practice.':'No sign of fatigue in this clip.'}</span>`}
 const jsvg=$('#jchart');
 function drawJumps(){
   const W=jsvg.clientWidth,H=jsvg.clientHeight;if(!W)return;
   const js=clip?.jumps||[];if(!js.length){jsvg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="currentColor" opacity=".6" font-size="14">Jump heights appear here after a clip is analysed</text>`;return}
-  const L=40,R=12,T=24,B=28,mx=Math.max(...js.map(j=>j.h))*1.15,bw=(W-L-R)/js.length;
-  const y=v=>T+(H-T-B)*(1-v/mx);
-  let s=`<text x="${L}" y="16" font-size="13" fill="currentColor" opacity=".7">${clip.pose?'Jump height (cm), in order':'Effort intensity, in order'}</text>`;
-  [0,.5,1].forEach(f=>{const v=Math.round(mx*f/1.15);s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".12"/>${W>520||f!==.5?`<text x="${L-6}" y="${y(v)+4}" font-size="12" text-anchor="end" fill="currentColor" opacity=".6">${v}</text>`:''}`});
-  js.forEach((j,i)=>{const last=i>=js.length-3&&clip.drop>=8;s+=`<rect x="${L+i*bw+bw*.15}" y="${y(j.h)}" width="${bw*.7}" height="${H-B-y(j.h)}" rx="3" fill="${last?'#ff7a1a':'#4fb3e8'}"/>`});
-  s+=`<text x="${L}" y="${H-8}" font-size="12" fill="currentColor" opacity=".6">first</text><text x="${W-R}" y="${H-8}" font-size="12" text-anchor="end" fill="currentColor" opacity=".6">last</text>`;
+  const L=40,R=12,T=24,B=28,mx=Math.max(...js.map(j=>j.h))*1.2,bw=(W-L-R)/js.length;
+  const y=v=>T+(H-T-B)*(1-v/mx),xc=i=>L+i*bw+bw/2;
+  let s=`<text x="${L}" y="16" font-size="13" fill="currentColor" opacity=".7">${clip.pose?'Each jump\'s height (cm), first to last':'Effort intensity, in order'}</text>`;
+  [0,.5,1].forEach(f=>{const v=Math.round(mx*f/1.2);s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".12"/>${W>520||f!==.5?`<text x="${L-6}" y="${y(v)+4}" font-size="12" text-anchor="end" fill="currentColor" opacity=".6">${v}</text>`:''}`});
+  const base=clip.first||0;
+  js.forEach((j,i)=>{const late=i>=(clip.k||3),low=late&&clip.pose&&base&&j.h<=base*.85,mid=late&&clip.pose&&base&&j.h<=base*.92;s+=`<rect data-j="${i}" style="cursor:pointer" x="${L+i*bw+bw*.15}" y="${y(j.h)}" width="${bw*.7}" height="${H-B-y(j.h)}" rx="3" fill="${low?'#e5484d':mid?'#ff7a1a':'#4fb3e8'}"><title>Jump ${i+1}: ${j.h} cm</title></rect>`;if(bw>=22)s+=`<text x="${xc(i)}" y="${y(j.h)-4}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".75">${j.h}</text>`});
+  if(clip.pose&&base){s+=`<line x1="${L}" x2="${W-R}" y1="${y(base)}" y2="${y(base)}" stroke="currentColor" stroke-dasharray="5 4" opacity=".55"/><text x="${W-R}" y="${y(base)-5}" font-size="11" text-anchor="end" fill="currentColor" opacity=".7">first-jumps average ${base}</text>`}
+  if(clip.slope!=null){const a=clip.icpt,b=clip.icpt+clip.slope*(js.length-1);s+=`<line x1="${xc(0)}" x2="${xc(js.length-1)}" y1="${y(a)}" y2="${y(b)}" stroke="currentColor" stroke-width="2.5" opacity=".8"/>`}
+  s+=`<text x="${L}" y="${H-8}" font-size="12" fill="currentColor" opacity=".6">first</text><text x="${W-R}" y="${H-8}" font-size="12" text-anchor="end" fill="currentColor" opacity=".6">last · line = trend · tap a bar to watch it</text>`;
   jsvg.innerHTML=s;
 }
+jsvg.addEventListener('click',e=>{const i=e.target?.dataset?.j;if(i!=null&&rv.frames.length)watchJump(+i)});
+/* ---------- slow-motion review with skeleton ---------- */
+const rv={frames:[],fps:15,raf:0};
+function frameAt(t){const f=rv.frames;let lo=0,hi=f.length-1;if(hi<0)return null;while(lo<hi){const m=(lo+hi+1)>>1;if(f[m].t<=t)lo=m;else hi=m-1}return f[lo]}
+function rvDraw(){const f=frameAt(vid.currentTime);if(f)drawPoses(f.all,f.sel);$('#rvTime').textContent=`${vid.currentTime.toFixed(2)} s`}
+function rvLoop(){rvDraw();if(!vid.paused)rv.raf=requestAnimationFrame(rvLoop)}
+function setupReview(frames,fps){rv.frames=frames;rv.fps=fps;$('#review').classList.remove('hide');vid.playbackRate=+$('#rvSpeed').value;
+  $('#rvJumps').innerHTML=(clip.jumps||[]).map((j,i)=>`<button type="button" data-jw="${i}">Jump ${i+1} · ${j.h} cm</button>`).join('')||'<span class="note">No jumps to jump to.</span>';rvDraw()}
+async function stepFrame(d){vid.pause();$('#rvPlay').textContent='Play';await seek(Math.max(0,Math.min(vid.duration,vid.currentTime+d/30)));rvDraw()}
+async function watchJump(i){const j=clip.jumps[i];if(!j)return;$('#rvSpeed').value='.25';vid.playbackRate=.25;await seek(Math.max(0,(j.t0??j.t)-.6));rvDraw();vid.play();$('#rvPlay').textContent='Pause';rvLoop();$('#stage').scrollIntoView({block:'nearest',behavior:'smooth'})}
+$('#rvPlay').addEventListener('click',()=>{if(vid.paused){vid.play();$('#rvPlay').textContent='Pause';rvLoop()}else{vid.pause();$('#rvPlay').textContent='Play'}});
+vid.addEventListener('pause',()=>{$('#rvPlay').textContent='Play';if(rv.frames.length)rvDraw()});
+$('#rvBack').addEventListener('click',()=>stepFrame(-1));$('#rvFwd').addEventListener('click',()=>stepFrame(1));
+$('#rvSpeed').addEventListener('change',e=>{vid.playbackRate=+e.target.value});
+$('#rvJumps').addEventListener('click',e=>{const i=e.target?.dataset?.jw;if(i!=null)watchJump(+i)});
 const jro=new ResizeObserver(drawJumps);jro.observe(jsvg);
 const onPick=e=>{const f=e.target.files[0];e.target.value='';if(f)analyze(f).catch(err=>{$('#vstatus').textContent=err.message;$('#prog').classList.add('hide');$('#stage').classList.add('hide');$('#drop').classList.remove('hide')})};
 $('#file').addEventListener('change',onPick);$('#rec').addEventListener('change',onPick);
