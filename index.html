@@ -99,9 +99,9 @@ pre,.scroll{overflow-x:auto}
   <div class="vid">
     <div class="sec" style="gap:12px">
       <div class="drop" id="drop">
-        <b>Pick a recorded video</b>
+        <b>Record or pick a video</b>
         <span class="muted">or</span>
-        <label class="btn" style="color:var(--ink);position:relative">Choose a video<input id="file" type="file" accept="video/*" class="vh"></label>
+        <div class="bar" style="justify-content:center"><label class="btn" style="color:var(--ink);position:relative">Record video<input id="rec" type="file" accept="video/*" capture="environment" class="vh"></label><label class="btn" style="color:var(--ink);position:relative">Choose a video<input id="file" type="file" accept="video/*" class="vh"></label></div>
         <span class="note">Tip: phone on a tripod, whole body in frame, camera at hip height.</span>
       </div>
       <div class="stage hide" id="stage"><video id="vid" playsinline muted></video><canvas id="ov"></canvas></div>
@@ -404,7 +404,8 @@ function drawJumps(){
   jsvg.innerHTML=s;
 }
 const jro=new ResizeObserver(drawJumps);jro.observe(jsvg);
-$('#file').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)analyze(f).catch(err=>{$('#vstatus').textContent=err.message;$('#prog').classList.add('hide');$('#stage').classList.add('hide');$('#drop').classList.remove('hide')})});
+const onPick=e=>{const f=e.target.files[0];e.target.value='';if(f)analyze(f).catch(err=>{$('#vstatus').textContent=err.message;$('#prog').classList.add('hide');$('#stage').classList.add('hide');$('#drop').classList.remove('hide')})};
+$('#file').addEventListener('change',onPick);$('#rec').addEventListener('change',onPick);
 $('#drop').addEventListener('dragover',e=>e.preventDefault());
 $('#drop').addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f&&f.type.startsWith('video'))analyze(f).catch(err=>{$('#vstatus').textContent=err.message})});
 $('#saveClip').addEventListener('click',()=>{if(!clip)return;S.clips.push({ath:$('#vAth').value,date:TODAY,drill:$('#vDrill').value,jumps:clip.jumps.length,first:clip.first,last:clip.last,drop:clip.drop});save();render();$('#vstatus').textContent='Saved. The readiness board now uses this clip.'});
