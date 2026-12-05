@@ -8,3 +8,5 @@ Volleyball athlete load, fatigue and recovery planner.
 - **Log a session**: minutes, RPE, jumps, soreness, sleep, heart rate.
 
 Runs as a single page (`index.html`). `mp/` holds the MediaPipe tasks-vision 0.10.14 bundle, its WASM, and the pose_landmarker_lite model (base64 in `pose.b64.txt`).
+
+**Claude buttons on the hosted page** need a one-time setup: a small Supabase server holds the Anthropic API key. Step-by-step guide: [docs/claude-setup.md](docs/claude-setup.md). Inside Claude's own viewer the buttons work without it.
