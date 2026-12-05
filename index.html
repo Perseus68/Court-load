@@ -137,7 +137,14 @@ pre,.scroll{overflow-x:auto}
   <p class="note">Rules: match day −1 low, −2 moderate, tournament day +1 recovery, two events within 3 days keeps everything between them low or moderate. Planned practices you log above the day's level are flagged.</p></div>
   <div><h2>Weekly plan from Claude</h2>
   <div class="bar"><button class="pri" id="askPlan">Write this week's practice plan</button><span class="note" id="planNote">Uses the calendar above, team load and each athlete's readiness.</span></div>
-  <div class="ai hide" id="planAI" style="margin-top:12px"></div></div>
+  <div class="ai hide" id="planAI" style="margin-top:12px"></div>
+  <details class="hide" id="cSetup" style="margin-top:12px"><summary>Claude connection</summary>
+  <form class="form" id="cForm" style="margin-top:8px">
+    <label>Server address<input id="cUrl" type="url" placeholder="https://xxxx.supabase.co/functions/v1/coach" autocomplete="off"></label>
+    <label>Passcode<input id="cPass" type="password" autocomplete="off"></label>
+    <button class="pri" type="submit">Save</button>
+  </form>
+  <p class="note" id="cNote">Saved on this device only. You set these once.</p></details></div>
 </section>
 
 <section id="v-log" class="sec hide">
@@ -412,6 +419,26 @@ $('#saveClip').addEventListener('click',()=>{if(!clip)return;S.clips.push({ath:$
 
 /* ---------- Claude ---------- */
 let sampleFn=null;
+/* Outside Claude's viewer (e.g. GitHub Pages), Claude is reached through our own small server. */
+const CKEY='courtload.claude';
+const cCfg=()=>{try{return JSON.parse(localStorage.getItem(CKEY))||{}}catch(e){return{}}};
+const b64=blob=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob)});
+const proxySample=Object.assign(async(prompt,opts={})=>{
+  const {url,pass}=cCfg();
+  if(!url||!pass){const e=new Error('Open "Claude connection" on the Matches & plan tab and enter the server address and passcode.');e.code='not_set';throw e}
+  const images=[];for(const im of (opts.images||[]).slice(0,4))images.push(await b64(im));
+  const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json','x-coach-passcode':pass},body:JSON.stringify({prompt,images})});
+  if(!r.ok){let c='';try{c=(await r.json()).error}catch(e){}const e=new Error(c==='bad_passcode'?'Wrong passcode. Check "Claude connection".':c||('error '+r.status));e.code=r.status===429?'rate_limited':c;throw e}
+  const rd=r.body.getReader(),dec=new TextDecoder();let text='';
+  for(;;){const {done,value}=await rd.read();if(done)break;text+=dec.decode(value,{stream:true});opts.onText?.({text})}
+  return {text};
+},{limits:async()=>({images:true})});
+function useProxy(){
+  sampleFn=proxySample;$('#askPlan').disabled=false;$('#askClip').classList.remove('hide');
+  const c=cCfg();$('#cUrl').value=c.url||'';$('#cPass').value=c.pass||'';$('#cSetup').classList.remove('hide');
+  if(!c.url||!c.pass){$('#cSetup').open=true;$('#planNote').textContent='Connect Claude once below, then press the button.'}
+}
+$('#cForm').addEventListener('submit',e=>{e.preventDefault();localStorage.setItem(CKEY,JSON.stringify({url:$('#cUrl').value.trim(),pass:$('#cPass').value}));$('#cNote').textContent='Saved on this device.';$('#planNote').textContent="Uses the calendar above, team load and each athlete's readiness."});
 function teamSummary(){
   return S.athletes.map(a=>{const m=metrics(a);return `${a.name} (${a.pos}): readiness ${m.sc}/100, ACWR ${m.acwr.toFixed(2)}, 7-day jumps ${m.jumps7}, last soreness ${m.last.sore??'?'}/5, sleep ${m.last.sleep??'?'} h${m.clip?`, last clip jump-height change −${m.clip.drop}%`:''}${m.why.length?`, flags: ${m.why.join(', ')}`:''}`}).join('\n');
 }
@@ -419,7 +446,7 @@ async function ask(box,btn,prompt,opts={}){
   if(!sampleFn){box.classList.remove('hide');box.textContent='Claude is not available in this view.';return}
   btn.disabled=true;box.classList.remove('hide');box.textContent='Thinking…';
   try{const r=await sampleFn(prompt,{...opts,onText:({text})=>{box.textContent=text}});box.textContent=r.text}
-  catch(e){box.textContent=e.code==='rate_limited'?'Claude is busy. Try again in a minute.':e.code==='not_granted'?'Claude access was not allowed for this page.':'Could not reach Claude: '+(e.message||e.code)}
+  catch(e){box.textContent=e.code==='not_set'||e.code==='bad_passcode'?e.message:e.code==='rate_limited'?'Claude is busy. Try again in a minute.':e.code==='not_granted'?'Claude access was not allowed for this page.':'Could not reach Claude: '+(e.message||e.code)}
   btn.disabled=false;
 }
 $('#askPlan').addEventListener('click',()=>{
@@ -449,7 +476,7 @@ Give: 1) effort and fatigue verdict in one line, 2) what you see in technique, 3
 render();
 {const h=location.hash.slice(1);if(['team','video','plan','log'].includes(h))show(h)}
 (async()=>{
-  try{const s=await claude.use('sample');if(s){sampleFn=s}else{$('#askPlan').disabled=true;$('#planNote').textContent='Claude is not available in this view.';$('#askClip').classList.add('hide')}}catch(e){}
+  try{const s=typeof claude!=='undefined'&&await claude.use('sample');if(s){sampleFn=s}else useProxy()}catch(e){useProxy()}
   try{db=await claude.use('db');const user=await claude.use('user');
     if(db&&user){const id=await user.id();docRef=db.collection('data/users/'+id).doc('state');
       const r=await Promise.race([docRef.get(),new Promise(res=>setTimeout(()=>res('timeout'),10000))]);
